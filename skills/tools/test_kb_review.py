@@ -275,6 +275,7 @@ class FullRun(ReviewBase):
             self.assertIn(flag, args)
         self.assertEqual(args[args.index('--permission-mode') + 1], 'dontAsk')
         self.assertEqual(args[args.index('--output-format') + 1], 'json')
+        self.assertEqual(args[args.index('--tools') + 1], 'Read,Glob,Grep,Write,Edit')
         self.assertTrue(args[-1].startswith('STDIN:# Curating the knowledge base'))
         settings = json.loads(args[args.index('--settings') + 1])
         self.assertTrue(all('staging' in rule for rule in settings['permissions']['allow']))
@@ -312,6 +313,9 @@ class FullRun(ReviewBase):
         self.decide([], envelope={'type': 'result', 'subtype': 'success', 'is_error': False, 'result': 'text'})
         self.assertEqual(self.quiet(kr.review, self.vault), 0)
         self.assertIn('status: partial', self.report().read_text())
+        reply = self.state / 'runs' / self.report().stem / 'model-reply.json'
+        self.assertEqual(json.loads(reply.read_text())['result'], 'text')
+        self.assertEqual(reply.stat().st_mode & 0o777, 0o600)
 
     def test_full_ok_run_enables_timer_but_partial_does_not(self):
         unit_dir = Path(os.environ['XDG_CONFIG_HOME']) / 'systemd/user'

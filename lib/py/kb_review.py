@@ -368,7 +368,7 @@ def model_command(binary, vault, run_dir, envs, model):
     settings = {'autoMemoryEnabled': False, 'permissions': {
         'allow': [f'Write({rule(staging)})', f'Edit({rule(staging)})'], 'deny': deny}}
     command = [binary, '-p', '--model', model, '--restricted', '--strict-mcp-config',
-               '--permission-mode', 'dontAsk', '--output-format', 'json', '--json-schema', json.dumps(SCHEMA),
+               '--tools', 'Read,Glob,Grep,Write,Edit', '--permission-mode', 'dontAsk', '--output-format', 'json', '--json-schema', json.dumps(SCHEMA),
                '--no-session-persistence', '--settings', json.dumps(settings)]
     for directory in dirs:
         command += ['--add-dir', str(directory)]
@@ -418,6 +418,10 @@ def model_pass(vault, run_dir, envs, prompt=None):
                                 capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise ModelError(f'the model pass timed out after {timeout} s')
+    for name, text in (('model-reply.json', result.stdout), ('model-stderr.txt', result.stderr)):
+        if text:
+            with os.fdopen(os.open(Path(run_dir) / name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w') as out:
+                out.write(text)
     return parse_envelope(result.returncode, result.stdout, result.stderr)
 
 
