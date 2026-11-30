@@ -104,7 +104,7 @@ print(" ".join((d.get("mcpServers") or {}).keys()))' "$1"
 }
 
 _clean_mcp_purge() {   # <name> <profile_dir> — drop EVERY user-scope server, not just ours
-  local name="$1" d="$2" n cb; cb="$(claude_bin)"
+  local name="$1" d="$2" n
   # Back up BEFORE removing anything: a hand-added server's definition can carry env secrets, and
   # `mcp remove` is as destructive as any rm here. Both files first, then the loop, or a failing
   # take would land after a deletion.
@@ -113,7 +113,7 @@ _clean_mcp_purge() {   # <name> <profile_dir> — drop EVERY user-scope server, 
     clean_backup_take "$HOME/.claude.json" "$name/legacy-claude.json"
   fi
   for n in $(_clean_mcp_names "$d/.claude.json"); do
-    "$cb" mcp remove --scope user "$n" >/dev/null 2>&1 \
+    cli_run 30 mcp remove --scope user "$n" >/dev/null 2>&1 \
       || warn "clean: could not remove MCP server '$n' (mcp_apply reconciles next)"
   done
   # The legacy ~/.claude.json predates CLAUDE_CONFIG_DIR and still carries mcpServers for the
@@ -195,8 +195,8 @@ clean_profile() {   # <name> — phase B, inside provision_selected's subshell, 
 
 clean_verify() {   # <name> <repo_root> — audit a cleaned profile. Always 0: Claude Code re-adds the
                    # official marketplace on its own at next start, so this reports, never gates.
-  local name="$1" root="$2" d issues=0 s base p w listing cb
-  d="$(profile_dir "$name")"; cb="$(claude_bin)"
+  local name="$1" root="$2" d issues=0 s base p w listing
+  d="$(profile_dir "$name")"
   # 1. strays in skills/. Derived from the repo tree,
   #    NOT from a hardcoded list: that knowledge belongs to skills.sh, not to the eraser.
   for s in "$d"/skills/*/; do
@@ -263,7 +263,7 @@ except Exception: sys.exit(0)
 print("\n".join((d.get("enabledPlugins") or {}).keys()))' "$d/settings.json")
   fi
   if [ "${#want_plugins[@]}" -gt 0 ]; then
-    listing="$(env CLAUDE_CONFIG_DIR="$d" "$cb" plugin list 2>/dev/null || true)"
+    listing="$(CLAUDE_CONFIG_DIR="$d" cli_run 60 plugin list 2>/dev/null || true)"
     for w in "${want_plugins[@]}"; do
       _has_token "$w" <<<"$listing" \
         || { warn "clean-verify $name: plugin '$w' is NOT installed after clean"; issues=$((issues + 1)); }

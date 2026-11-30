@@ -40,7 +40,7 @@ def save(path, data):
 
 
 def settings_write(key, sub, value):
-    if os.environ.get("CLAUDE_FAKE_SETTINGS_WRITES", "0") != "1":
+    if os.environ.get("CLAUDE_FAKE_SETTINGS_WRITES", "1") != "1":
         return
     path = os.path.join(conf, "settings.json")
     data = load(path)

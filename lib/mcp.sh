@@ -4,7 +4,6 @@ _mcp_legacy()   { echo "${CLAUDEFILES_CONFIG_DIR:-$HOME/.config/claudefiles}/man
 
 mcp_apply() { # mcp_apply <servers_json> <manifest_path> [<prev_manifest_path>]
   local servers="$1" manifest="$2" prev="${3:-$2}"
-  local cb; cb="$(claude_bin)"
   # unchanged AND no pending legacy cleanup -> nothing to do (P1c: don't skip legacy consumption)
   if [ -f "$manifest" ] && { [ "$prev" = "$manifest" ] || [ ! -f "$prev" ]; } && \
      python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))==json.loads(sys.argv[2]) else 1)' \
@@ -13,14 +12,14 @@ mcp_apply() { # mcp_apply <servers_json> <manifest_path> [<prev_manifest_path>]
   fi
   if [ -f "$prev" ]; then                # remove exactly what the previous manifest managed
     python3 -c 'import json,sys;print("\n".join(json.load(open(sys.argv[1])).keys()))' "$prev" \
-      | while read -r name; do [ -n "$name" ] && "$cb" mcp remove --scope user "$name" >/dev/null 2>&1 || true; done
+      | while read -r name; do [ -n "$name" ] && cli_run 30 mcp remove --scope user "$name" >/dev/null 2>&1 || true; done
   fi
   echo "$servers" | python3 -c 'import json,sys;print("\n".join(json.load(sys.stdin).keys()))' \
     | while read -r name; do
         [ -z "$name" ] && continue
         one="$(echo "$servers" | python3 -c 'import json,sys;print(json.dumps(json.load(sys.stdin)[sys.argv[1]]))' "$name")"
-        "$cb" mcp remove --scope user "$name" >/dev/null 2>&1 || true
-        "$cb" mcp add-json --scope user "$name" "$one"
+        cli_run 30 mcp remove --scope user "$name" >/dev/null 2>&1 || true
+        cli_run 30 mcp add-json --scope user "$name" "$one"
       done
   mkdir -p "$(dirname "$manifest")"
   (umask 077; printf '%s' "$servers" > "$manifest"); chmod 600 "$manifest"
@@ -54,7 +53,7 @@ mcp_linear_login() { # mcp_linear_login <profile>
   # the direct child pid — -k would only re-signal that same pid and doesn't restore group-kill, so
   # it wouldn't close that gap, and neither call here is known to spawn grandchildren that outlive
   # a plain SIGTERM (login's browser is launched by the OS opener, not left as our child).
-  status="$(timeout --foreground 30 "$cb" mcp get linear 2>&1)" || rc=$?
+  status="$(cli_run 30 mcp get linear 2>&1)" || rc=$?
   if [ "$rc" -eq 124 ]; then
     warn "linear ($profile): status check timed out — $fix"; return 0
   elif [ "$rc" -ne 0 ]; then
@@ -65,7 +64,7 @@ mcp_linear_login() { # mcp_linear_login <profile>
     *"Needs authentication"*)
       if _has_tty; then
         log "linear ($profile): opening browser to authenticate"
-        timeout --foreground 300 "$cb" mcp login linear || warn "linear ($profile): login failed — $fix"
+        cli_run 300 mcp login linear || warn "linear ($profile): login failed — $fix"
       else
         warn "linear ($profile): not authenticated — $fix"
       fi ;;

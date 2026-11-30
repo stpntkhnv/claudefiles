@@ -18,20 +18,20 @@ recipe_super() { # <repo_root>
   local root="$1" dotnet cr cpe
   dotnet="$(config_flag dotnet_skills)"; cr="$(config_flag codex_review)"
   cpe=false; [ "$cr" = true ] && [ "$(config_flag codex_plugin)" = true ] && cpe=true
+  plugins_apply "$dotnet" "$cpe" || warn "super: plugins_apply reported an error (continuing to verify)"
   settings_apply "$root/claude/settings/settings.super.template.json" "$dotnet" "$cpe"
   skills_apply "$root" "$dotnet" "$cr" "$(config_flag kb)"
   claudemd_apply "$cr"
   claudemd_personal_apply false      # keep super's CLAUDE.md as before (personal block is vanilla-only)
   claudemd_vision_apply off
   kb_apply super "$(config_flag kb)"
-  plugins_apply "$dotnet" "$cpe" || warn "super: plugins_apply reported an error (continuing to verify)"
   local servers; servers="$(python3 "$root/claude/mcp/build_servers.py" "$(config_path)")"
   mcp_apply "$servers" "$(_mcp_manifest super)"
   # P1a: super counts as successful ONLY if its core plugin is actually installed. plugins_apply
   # swallows install errors internally, so verify against reality. CLAUDE_CONFIG_DIR is already
   # exported to the super dir by the caller, so this checks the right profile.
-  if command -v claude >/dev/null 2>&1; then
-    claude plugin list 2>/dev/null | grep -q 'superpowers@' \
+  if [ -x "$(claude_bin)" ]; then
+    cli_run 60 plugin list 2>/dev/null | grep -q 'superpowers@' \
       || { warn "super: superpowers plugin missing after install — marking profile failed"; return 1; }
   else
     warn "super: claude not on PATH; cannot verify superpowers install"

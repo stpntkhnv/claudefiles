@@ -6,6 +6,9 @@ for m in common config deps settings skills plugins mcp claudemd kb profiles cle
 
 log "preflight"; require_cmd git; require_cmd python3
 command -v claude >/dev/null 2>&1 || warn "claude not on PATH yet (install it, then re-run)"
+if ! claude_version_ok; then
+  die "claude $(cli_run 30 --version 2>/dev/null | head -1) is older than 2.1.329: update it (claude update), then rerun"
+fi
 
 log "config"
 [ "${1:-}" = "--non-interactive" ] && export CLAUDEFILES_ASSUME_TTY=0
