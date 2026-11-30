@@ -15,6 +15,7 @@ python3 - "$h/.claude/settings.json" "$cf" <<'PY'
 import json,sys; d=json.load(open(sys.argv[1])); cf=sys.argv[2]
 assert d["myCustomKey"]=={"keep":"me"}, "unknown key not preserved"
 assert d["model"]=="opus[1m]" and d["theme"]=="auto" and d["tui"]=="fullscreen"
+assert d["editorMode"]=="vim", "super editorMode not applied"
 assert d["statusLine"]["command"]==f"{cf}/claude/statusline/statusline.sh super", "super statusline arg not rendered"
 cmd=d["hooks"]["SessionStart"][0]["hooks"][0]["command"]
 assert cmd==f"{cf}/claude/hooks/detect-dotnet.sh", f"hook not rendered: {cmd}"
@@ -47,6 +48,7 @@ settings_apply "$VANILLA" false false
 python3 - "$h/.claude/settings.json" "$cf" <<'PY'
 import json,sys; d=json.load(open(sys.argv[1])); cf=sys.argv[2]
 assert d["theme"]=="auto", "vanilla theme not applied"
+assert d["editorMode"]=="vim", "vanilla editorMode not applied"
 assert d["statusLine"]["command"]==f"{cf}/claude/statusline/statusline.sh vanilla", "vanilla statusline arg not rendered"
 assert "enabledPlugins" not in d, "super plugins not removed"
 assert "SessionStart" not in d["hooks"], "stale super SessionStart hook not removed"
@@ -82,7 +84,7 @@ python3 - "$hg/.claude-g/settings.json" "$cf" <<'PY'
 import json,sys; d=json.load(open(sys.argv[1])); cf=sys.argv[2]
 assert d["model"]=="opus[1m]", d.get("model")
 assert d["effortLevel"]=="xhigh", d.get("effortLevel")
-assert d["theme"]=="auto" and d["tui"]=="fullscreen"
+assert d["theme"]=="auto" and d["tui"]=="fullscreen" and d["editorMode"]=="vim"
 assert d["statusLine"]["command"]==f"{cf}/claude/statusline/statusline.sh g", d["statusLine"]["command"]
 assert "enabledPlugins" not in d, "g must not enable plugins"
 assert "extraKnownMarketplaces" not in d, "g must not add marketplaces"

@@ -10,7 +10,7 @@ Usage: jsonmerge.py <template> <target> <dotnet:true|false> <codex_plugin:true|f
   are left untouched so a user's manual values survive steady-state re-runs."""
 import json, os, sys
 
-MANAGED = ["model", "effortLevel", "tui", "theme", "statusLine",
+MANAGED = ["model", "effortLevel", "tui", "editorMode", "theme", "statusLine",
            "enabledPlugins", "extraKnownMarketplaces", "hooks"]
 REMOVABLE = {"enabledPlugins", "extraKnownMarketplaces", "hooks"}
 RESET_IF_SUPER = {"model", "effortLevel"}

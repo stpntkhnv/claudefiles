@@ -1,6 +1,7 @@
 {
   "theme": "auto",
   "tui": "fullscreen",
+  "editorMode": "vim",
   "statusLine": {
     "type": "command",
     "command": "<STATUSLINE_PATH> vanilla",

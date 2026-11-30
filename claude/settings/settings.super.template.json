@@ -2,6 +2,7 @@
   "model": "opus[1m]",
   "effortLevel": "xhigh",
   "tui": "fullscreen",
+  "editorMode": "vim",
   "theme": "auto",
   "statusLine": {
     "type": "command",
