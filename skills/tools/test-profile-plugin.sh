@@ -12,8 +12,7 @@ d, root = sys.argv[1], sys.argv[2]
 assert json.load(open(f"{d}/.claude-plugin/plugin.json"))["name"] == "claudefiles"
 h = json.load(open(f"{d}/hooks/hooks.json"))["hooks"]
 assert h["SessionStart"][0]["hooks"][0]["command"] == f"{root}/claude/hooks/detect-dotnet.sh"
-assert h["Stop"][0]["hooks"][0] == {"type": "command", "command": f"paplay {root}/claude/sounds/ready.wav >/dev/null 2>&1", "async": True}
-assert h["Notification"] == h["Stop"]
+assert set(h) == {"SessionStart"}, h
 assert stat.S_IMODE(os.stat(d).st_mode) == 0o700
 assert stat.S_IMODE(os.stat(f"{d}/.mcp.json").st_mode) == 0o600
 m = json.load(open(f"{d}/.mcp.json"))["mcpServers"]
@@ -30,7 +29,7 @@ for s in . .claude-plugin hooks; do [ ! -e "$d/$s/.tmp-abc" ] || { echo "FAIL st
 rm "$d/hooks/.tmp-link"; rmdir "$d/hooks/.tmp-dir"
 diff -r "$h/first" "$d" >/dev/null || { echo "FAIL sweep changed rendered files"; exit 1; }
 v="$h/v/skills/claudefiles"; python3 "$py" "$sec" vanilla "$cf" "$v"
-python3 -c 'import json,sys;h=json.load(open(sys.argv[1]))["hooks"];assert "SessionStart" not in h and "Stop" in h' "$v/hooks/hooks.json" \
+python3 -c 'import json,sys;h=json.load(open(sys.argv[1]))["hooks"];assert h == {},h' "$v/hooks/hooks.json" \
   || { echo "FAIL vanilla hooks"; exit 1; }
 python3 -c 'import json,sys;m=json.load(open(sys.argv[1]))["mcpServers"];assert sorted(m)==["context7","linear"],m' "$v/.mcp.json" \
   || { echo "FAIL vanilla mcp"; exit 1; }
@@ -59,7 +58,7 @@ snap() { (cd "$1" && find . -printf '%p %y %m %l\n' | sort; find . -type f -exec
 before="$(snap "$h/r")"; python3 "$py" "$sec" super "$cf" "$h/r/skills/claudefiles" 2>/dev/null
 [ "$(snap "$h/r")" = "$before" ] || { echo "FAIL refusal changed files before refusing"; exit 1; }
 mkdir -p "$h/sp ace"; cp -a "$cf/claude" "$h/sp ace/"; python3 "$py" "$sec" super "$h/sp ace" "$h/q/skills/claudefiles"
-python3 -c 'import json,shlex,sys;c=json.load(open(sys.argv[1]))["hooks"]["Stop"][0]["hooks"][0]["command"];assert shlex.split(c)[1]==sys.argv[2]+"/claude/sounds/ready.wav",c' \
+python3 -c 'import json,shlex,sys;c=json.load(open(sys.argv[1]))["hooks"]["SessionStart"][0]["hooks"][0]["command"];assert shlex.split(c)==[sys.argv[2]+"/claude/hooks/detect-dotnet.sh"],c' \
   "$h/q/skills/claudefiles/hooks/hooks.json" "$h/sp ace" || { echo "FAIL path with a space not quoted"; exit 1; }
 mkdir -p "$h/j/skills/claudefiles/.claude-plugin"; printf '[]' > "$h/j/skills/claudefiles/.claude-plugin/plugin.json"
 before="$(snap "$h/j")"; python3 "$py" "$sec" super "$cf" "$h/j/skills/claudefiles" 2>/dev/null; [ $? -eq 3 ] || { echo "FAIL non-object plugin.json not refused"; exit 1; }

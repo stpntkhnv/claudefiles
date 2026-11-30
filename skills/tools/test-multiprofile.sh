@@ -30,8 +30,8 @@ assert set(d["hooks"]) == {"SessionStart"}, "unexpected hooks in vanilla setting
 assert "model" not in d and "effortLevel" not in d, "heavy defaults not reset"
 print("ok vanilla-clean")
 PY
-python3 -c 'import json,sys;h=json.load(open(sys.argv[1]))["hooks"];assert "SessionStart" not in h and set(h)=={"Stop","Notification"}' "$h/.claude/skills/claudefiles/hooks/hooks.json" || { echo FAIL vanilla-plugin-hooks; exit 1; }
-python3 -c 'import json,sys;h=json.load(open(sys.argv[1]))["hooks"];assert set(h)=={"SessionStart","Stop","Notification"}' "$h/.claude-super/skills/claudefiles/hooks/hooks.json" || { echo FAIL super-plugin-hooks; exit 1; }
+python3 -c 'import json,sys;h=json.load(open(sys.argv[1]))["hooks"];assert h=={},h' "$h/.claude/skills/claudefiles/hooks/hooks.json" || { echo FAIL vanilla-plugin-hooks; exit 1; }
+python3 -c 'import json,sys;h=json.load(open(sys.argv[1]))["hooks"];assert set(h)=={"SessionStart"},h' "$h/.claude-super/skills/claudefiles/hooks/hooks.json" || { echo FAIL super-plugin-hooks; exit 1; }
 python3 -c 'import json,sys;assert "hooks" not in json.load(open(sys.argv[1]))' "$h/.claude-super/settings.json" || { echo FAIL super-settings-hooks; exit 1; }
 [ -e "$h/.claude/skills/dotnet-router" ] && { echo FAIL router-left; exit 1; }
 [ -f "$h/.claude/skills/context7-mcp/SKILL.md" ] || { echo FAIL vanilla-c7; exit 1; }

@@ -42,7 +42,7 @@
 В каждом профиле `setup.sh` пишет плагин `claudefiles` в `<профиль>/skills/claudefiles` (генератор `lib/py/profile_plugin.py`, запись атомарная, повторный прогон не меняет байты):
 
 - `.claude-plugin/plugin.json` — имя `claudefiles`;
-- `hooks/hooks.json` — звук хода на `Stop` и `Notification` (`paplay` `claude/sounds/ready.wav`) в обоих профилях и `SessionStart` с `detect-dotnet.sh` только у super;
+- `hooks/hooks.json` — `SessionStart` с `detect-dotnet.sh` у super, у vanilla хуков нет;
 - `.mcp.json` — серверы из `claude/mcp/build_servers.py` по `secrets.json`, права 600. Id серверов `plugin:claudefiles:<имя>`, имена инструментов `mcp__plugin_claudefiles_<сервер>__*`.
 
 Чужое в `settings.json` генератор не трогает: свои хуки пользователя переживают прогон, а прежние хуки claudefiles снимаются только по точному совпадению команды и только после того, как плагин записан. Принцип везде один: сначала замена, потом снятие старого.

@@ -69,14 +69,10 @@ def dump(obj):
 
 
 def hooks(profile, root):
-    wav = shlex.quote(os.path.join(root, "claude", "sounds", "ready.wav"))
-    sound = {"type": "command", "command": f"paplay {wav} >/dev/null 2>&1", "async": True}
     events = {}
     if profile == "super":
         hook = shlex.quote(os.path.join(root, "claude", "hooks", "detect-dotnet.sh"))
         events["SessionStart"] = [{"hooks": [{"type": "command", "command": hook}]}]
-    events["Stop"] = [{"hooks": [dict(sound)]}]
-    events["Notification"] = [{"hooks": [dict(sound)]}]
     return {"hooks": events}
 
 
