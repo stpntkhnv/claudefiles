@@ -197,22 +197,6 @@ _kb_remove_rules() { # <rules_dir> <index_target|"">
   return 0
 }
 
-_kb_rules_only() { # <rules_dir> — 0 if it holds nothing but the two files kb owns, ours by evidence
-  local rules="$1" e base
-  for e in "$rules"/* "$rules"/.[!.]*; do
-    [ -e "$e" ] || [ -L "$e" ] || continue
-    base="$(basename "$e")"
-    case "$base" in
-      # The name alone proves nothing: a hand-written kb.md or a real file at kb-index.md is drift
-      # like any other, and hiding it behind the exemption is what clean-verify must never do.
-      kb.md)       grep -qF "$_KB_RULE_MARKER" "$e" 2>/dev/null || return 1 ;;
-      kb-index.md) [ -L "$e" ] || return 1 ;;
-      *)           return 1 ;;
-    esac
-  done
-  return 0
-}
-
 _kb_unlink() { # <link> <owned-prefix> — remove only a link into THIS vault's layer dir
   local link="$1" prefix="$2" cur
   [ -L "$link" ] || return 0

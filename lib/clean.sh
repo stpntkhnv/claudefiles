@@ -212,8 +212,6 @@ clean_verify() {   # <name> <repo_root> — audit a cleaned profile. Always 0: C
     if [ "$base" = claudefiles ] && [ -f "$s/.claude-plugin/plugin.json" ]; then continue; fi
     warn "clean-verify $name: stray skill '$base'"; issues=$((issues + 1))
   done
-  # directories the repo never creates. rules/ is the exception: kb owns two files there, so it
-  #    is drift only when it holds something else, or when kb is not installed in this profile.
   for p in rules agents commands output-styles; do
     if [ -e "$d/$p" ]; then
       if [ "$p" = rules ] && _clean_rules_ok "$d/rules" "$name"; then continue; fi

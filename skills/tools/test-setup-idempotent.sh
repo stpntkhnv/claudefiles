@@ -153,8 +153,6 @@ printf 'clean\ny\ny\ny\nn\ny\nn\nn\ny\n\nn\ny\n%s\nwork\nbox\ny\n\n\n\n' "$h/kb"
 
 [ -e "$h/.claude/skills/ges-esp" ] && { echo "FAIL clean kept a stray skill"; exit 1; }
 [ -e "$h/.claude-super/skills/ges-esp" ] && { echo "FAIL clean skipped the super profile"; exit 1; }
-# rules/ comes back by design once kb is on (it owns kb.md + kb-index.md there); what must NOT
-# survive a clean is anything else, including the seeded context7.md above.
 [ -e "$h/.claude/rules/context7.md" ] && { echo "FAIL clean kept a foreign rule"; exit 1; }
 for f in "$h/.claude/rules"/*; do
   [ -e "$f" ] || [ -L "$f" ] || continue

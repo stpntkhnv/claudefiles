@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Emit {name: mcp-config} JSON from secrets.json. No secrets are printed to logs;
-callers pass the JSON straight to `claude mcp add-json`."""
 import base64, json, os, shutil, sys
 cfg = json.load(open(sys.argv[1])) if os.path.exists(sys.argv[1]) else {}
 flags = cfg.get("flags", {})
