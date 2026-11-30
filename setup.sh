@@ -2,9 +2,10 @@
 # Install the full ~/.claude config on this machine. Idempotent; the update path too.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for m in common config deps settings skills plugins mcp rules kb profiles clean; do source "$ROOT/lib/$m.sh"; done
+for m in common config deps settings skills plugins mcp rules kb profiles clean doctor; do source "$ROOT/lib/$m.sh"; done
 
 log "preflight"; require_cmd git; require_cmd python3
+if [ "${1:-}" = --doctor ]; then doctor_run "$ROOT"; exit $?; fi
 command -v claude >/dev/null 2>&1 || warn "claude not on PATH yet (install it, then re-run)"
 if ! claude_version_ok; then
   die "claude $(cli_run 30 --version 2>/dev/null | head -1) is older than 2.1.329: update it (claude update), then rerun"
