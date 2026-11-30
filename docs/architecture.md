@@ -78,7 +78,7 @@ flowchart LR
 
 ## Прогон setup.sh
 
-Один деплой сверху вниз. По фичам deps не фатальны (warn и продолжает). Отсутствие `claude` на preflight тоже только warn: vanilla проходит (снятие старых MCP-регистраций откладывается до следующего прогона), в super плагины не ставятся и проверка superpowers пропускается с warn. Фатально: нет `git`/`python3` (`require_cmd`), `claude` старше 2.1.329, нет обязательного конфига без TTY; exit 1 при упавших профилях. Каждый вызов `claude` идёт через `cli_run`: `timeout --foreground`, stdin из `/dev/null`, своя граница в секундах (`CLAUDEFILES_CLI_TIMEOUT` переопределяет все). Между `provision_selected` и `verify` идут `kb_workspace_unwire` (снимает зонтичные симлинки прежних версий) и `kb_reviewer_apply` (таймеры ревизии только при `kb.reviewer=true` вне контейнера); оба один раз за прогон, их провал даёт `warn`, а не exit. После verify и этого exit 1 — отдельная фаза `linear auth` (только при `flags.linear=true`): `mcp_linear_login` за раз на каждый выбранный профиль, в его собственном `CLAUDE_CONFIG_DIR`; она никогда не роняет прогон, только warn. `setup.sh --doctor` в эту последовательность не входит: он выходит сразу после preflight.
+Один деплой сверху вниз. По фичам deps не фатальны (warn и продолжает). Отсутствие `claude` на preflight тоже только warn: vanilla проходит (снятие старых MCP-регистраций откладывается до следующего прогона), в super плагины не ставятся и проверка superpowers пропускается с warn. Фатально: нет `git`/`python3` (`require_cmd`), `claude` старше 2.1.329 или его версию не удалось прочитать, нет обязательного конфига без TTY; exit 1 при упавших профилях. Каждый вызов `claude` идёт через `cli_run`: `timeout --foreground`, stdin из `/dev/null`, своя граница в секундах (`CLAUDEFILES_CLI_TIMEOUT` переопределяет все). Исключение одно: `claude mcp login` для Linear получает stdin терминала и вызывается через `timeout --foreground` напрямую. Между `provision_selected` и `verify` идут `kb_workspace_unwire` (снимает зонтичные симлинки прежних версий) и `kb_reviewer_apply` (таймеры ревизии только при `kb.reviewer=true` вне контейнера); оба один раз за прогон, их провал даёт `warn`, а не exit. После verify и этого exit 1 — отдельная фаза `linear auth` (только при `flags.linear=true`): `mcp_linear_login` за раз на каждый выбранный профиль, в его собственном `CLAUDE_CONFIG_DIR`; она никогда не роняет прогон, только warn. `setup.sh --doctor` в эту последовательность не входит: он выходит сразу после preflight.
 
 ```mermaid
 sequenceDiagram
@@ -89,7 +89,7 @@ sequenceDiagram
   participant P as provision_selected
   participant R as recipe_*
   participant M as модули *_apply
-  Note over U: preflight: git/python3 обязательны (die), нет claude = warn, claude < 2.1.329 = die
+  Note over U: preflight: git/python3 обязательны (die), нет claude = warn, claude < 2.1.329 или версия не читается = die
   Note over U: clean (опционально): подтверждение, preflight, бэкап, снос ответов и манифестов
   U->>C: config_ensure_all (опрос флагов и секретов)
   C-->>U: secrets.json
@@ -127,7 +127,7 @@ sequenceDiagram
 
 ## Рецепты: vanilla vs super
 
-Ключевые отличия: vanilla не зовёт `plugins_apply` и self-verify, пишет `rules/personal.md` и снимает старые MCP-регистрации и по манифесту `managed-mcp.vanilla.json`, и по старому `managed-mcp.json` (с `~/.claude.json`). Super ставит плагины до записи `settings.json`, пишет `rules/codex-review.md` и в конце проверяет, что superpowers установлен. Общее: плагин `skills/claudefiles` пишется раньше настроек, а старые хуки, блоки `CLAUDE.md` и MCP-регистрации снимаются только если он записан (`plugin_ok`).
+Ключевые отличия: vanilla не зовёт `plugins_apply` и self-verify, пишет `rules/personal.md` и снимает старые MCP-регистрации и по манифесту `managed-mcp.vanilla.json`, и по старому `managed-mcp.json` (с `~/.claude.json`). Super ставит плагины до записи `settings.json`, пишет `rules/codex-review.md` и в конце проверяет, что superpowers установлен. Общее: плагин `skills/claudefiles` пишется раньше настроек, а старые хуки и MCP-регистрации снимаются только если он записан (`plugin_ok`). Блоки `CLAUDE.md` от плагина не зависят: блок правила снимается, когда файл правила наш или правило выключено, блок `vision` снимается всегда.
 
 ```mermaid
 flowchart LR
