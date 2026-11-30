@@ -1,7 +1,6 @@
 # clean.sh — the eraser behind a clean install. It deletes the managed config surface of a profile
 # so the UNCHANGED recipes rebuild it from the repo: a missing settings.json makes jsonmerge see
-# existing={} and emit exactly the template, a missing manifest makes mcp_apply re-add every
-# server. Nothing here installs anything. Source, don't execute.
+# existing={} and emit exactly the template. Nothing here installs anything. Source, don't execute.
 
 # Per-profile config surfaces. A fixed denylist, deliberately NOT "remove everything unknown":
 # Claude Code keeps adding state dirs (sessions/, file-history/, tasks/), and an allowlist would
@@ -204,7 +203,7 @@ clean_verify() {   # <name> <repo_root> — audit a cleaned profile. Always 0: C
                    # official marketplace on its own at next start, so this reports, never gates.
   local name="$1" root="$2" d issues=0 s base p w listing
   d="$(profile_dir "$name")"
-  # 1. strays in skills/. Derived from the repo tree,
+  # strays in skills/. Derived from the repo tree,
   #    NOT from a hardcoded list: that knowledge belongs to skills.sh, not to the eraser.
   for s in "$d"/skills/*/; do
     [ -d "$s" ] || continue
@@ -213,7 +212,7 @@ clean_verify() {   # <name> <repo_root> — audit a cleaned profile. Always 0: C
     if [ "$base" = claudefiles ] && [ -f "$s/.claude-plugin/plugin.json" ]; then continue; fi
     warn "clean-verify $name: stray skill '$base'"; issues=$((issues + 1))
   done
-  # 2. directories the repo never creates. rules/ is the exception: kb owns two files there, so it
+  # directories the repo never creates. rules/ is the exception: kb owns two files there, so it
   #    is drift only when it holds something else, or when kb is not installed in this profile.
   for p in rules agents commands output-styles; do
     if [ -e "$d/$p" ]; then
@@ -221,7 +220,7 @@ clean_verify() {   # <name> <repo_root> — audit a cleaned profile. Always 0: C
       warn "clean-verify $name: '$p/' is back"; issues=$((issues + 1))
     fi
   done
-  # 3. top-level keys of settings.json vs the profile's template. After a clean the file is written
+  # top-level keys of settings.json vs the profile's template. After a clean the file is written
   #    from scratch, so anything extra means something re-added a key mid-run.
   local tmpl="$root/claude/settings/settings.$name.template.json"
   local kbm; kbm="$(_kb_manifest "$name")"
@@ -246,7 +245,7 @@ sys.exit(0 if set(s.get("env") or {}) <= owned_env
         || { warn "clean-verify $name: env/permissions hold entries kb does not own"; issues=$((issues + 1)); }
     fi
   fi
-  # 5. plugin COVERAGE (expected ⊆ installed), not equality: Claude Code auto-installs the official
+  # plugin COVERAGE (expected ⊆ installed), not equality: Claude Code auto-installs the official
   #    marketplace by itself, and reporting that as drift would train the user to ignore the report.
   #    The expected set is read from the profile's OWN enabledPlugins, freshly written from the
   #    template and already flag-gated by jsonmerge.py — so the "which plugins does this profile

@@ -1,38 +1,34 @@
 # Runtime claudefiles
 
-Что работает в живой сессии `claude`/`claude-super`/`claude-g`. Явно разделено общее и профиль-only: ваниль не такая пустая, как кажется (звук хода есть у всех трёх).
+Что работает в живой сессии `claude`/`claude-super`. Явно разделено общее и профиль-only: ваниль не такая пустая, как кажется (звук хода есть у обоих профилей). Хуки и MCP-серверы приходят из плагина `claudefiles`, который `setup.sh` пишет в `<профиль>/skills/claudefiles`.
 
 ```mermaid
 flowchart TD
-  subgraph shared["Общее для всех профилей"]
+  subgraph shared["Общее для обоих профилей"]
     sl["statusline.sh (бейдж по arg / CLAUDE_CONFIG_DIR)"]
-    snd["звук: Stop и Notification -> paplay ready.wav"]
+    snd["плагин claudefiles: Stop и Notification -> paplay ready.wav"]
   end
   subgraph vanillaonly["Только vanilla"]
-    vmcp["MCP: context7 безусловно + linear по флагу"]
+    vmcp["MCP из плагина: context7 безусловно + linear по флагу"]
+    vrule["rules/personal.md"]
   end
   subgraph superonly["Только super"]
-    hook["SessionStart: detect-dotnet.sh (.NET nudge)"]
+    hook["плагин claudefiles: SessionStart detect-dotnet.sh (.NET nudge)"]
     plug["плагины: superpowers, dotnet, codex"]
-    smcp["MCP по флагам: context7, playwright, azure, ADO, linear"]
-  end
-  subgraph gonly["Только g"]
-    gskills["gstack-скиллы (23 роли, ~50 файлов)"]
-    gmcp["MCP: context7 безусловно + linear по флагу"]
-    gnohook["без SessionStart-хука"]
+    smcp["MCP из плагина по флагам: context7, playwright, azure, ADO, linear"]
+    srule["rules/codex-review.md (по флагу)"]
   end
   van["claude -> vanilla"] --> shared
   van --> vanillaonly
   sup["claude-super -> super"] --> shared
   sup --> superonly
-  g["claude-g -> g"] --> shared
-  g --> gonly
 ```
 
-- **statusline** (statusline.sh): бейдж профиля из аргумента настроек или из `CLAUDE_CONFIG_DIR`; cyan=vanilla, magenta=super, green=g, yellow=прочее.
-- **звук** (все три шаблона, `paplay` на Stop и Notification; vanilla:11 / super:25 / g:13): `ready.wav`.
-- **SessionStart** (только super): `detect-dotnet.sh` ищет .NET в дереве и подсказывает `dotnet-router`; у g этого хука нет.
-- **MCP**: vanilla и g всегда получают context7 и, по флагу `linear`, Linear (ветка `if profile in ("vanilla", "g")` в `build_servers.py`); super — флаг-гейтед набор, куда context7 входит тоже по флагу. Linear единственный не-stdio сервер: удалённый HTTP плюс разовый `claude mcp login linear`, который `setup.sh` предлагает сам.
+- **statusline** (statusline.sh): бейдж профиля из аргумента настроек или из `CLAUDE_CONFIG_DIR`; cyan=vanilla, magenta=super, yellow=прочее.
+- **звук** (плагин, `hooks/hooks.json`; `paplay` на Stop и Notification, оба профиля): `ready.wav`.
+- **SessionStart** (только super, тоже из плагина): `detect-dotnet.sh` ищет .NET в дереве и подсказывает `dotnet-router`.
+- **MCP**: серверы описаны в `.mcp.json` плагина, id `plugin:claudefiles:<имя>`, инструменты `mcp__plugin_claudefiles_<сервер>__*`. vanilla всегда получает context7 и, по флагу `linear`, Linear (ветка `if profile == "vanilla"` в `build_servers.py`); super — флаг-гейтед набор, куда context7 входит тоже по флагу. Linear единственный не-stdio сервер: удалённый HTTP плюс разовый `claude mcp login plugin:claudefiles:linear`, который `setup.sh` предлагает сам.
+- **правила**: `rules/personal.md` и `rules/codex-review.md` читаются каждой сессией как безусловные правила профиля; первая строка файла `<!-- claudefiles-managed: <имя> -->` отмечает, что файл наш.
 
 ## Выбор памяти при запуске
 

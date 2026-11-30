@@ -40,12 +40,10 @@ mcp_migrate_legacy() {
   return 0
 }
 
-# Linear is the only managed server that needs an interactive OAuth login: add-json puts it in the
-# config, `claude mcp login` makes it usable. The browser is opened only on a POSITIVE signal, but
+# Linear is the only managed server that needs an interactive OAuth login. The browser is opened only on a POSITIVE signal, but
 # no branch here is silent: an unknown status (wording changed, server failed) warns instead of
 # returning quietly, or a future CLI rename would switch the login off unnoticed. A non-zero
-# `mcp get` (that isn't a timeout, see below) means the server is missing from this profile while
-# its manifest still lists it, so mcp_apply took the unchanged early-return (mcp.sh:9-13) — report
+# `mcp get` (that isn't a timeout, see below) means the server is missing from this profile — report
 # the drift, don't paper over it.
 # Never fatal: setup.sh runs under set -e and a browser flow must not fail a profile.
 mcp_linear_login() { # mcp_linear_login <profile>

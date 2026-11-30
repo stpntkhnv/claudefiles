@@ -1,40 +1,55 @@
 # claudefiles
 
-Самостоятельный репозиторий, который ставит конфигурацию Claude Code одной идемпотентной командой — в виде нескольких независимых **профилей**, каждый в своём каталоге. `setup.sh` всегда раскатывает лёгкий профиль **vanilla** (`~/.claude`, обычный `claude`): статуслайн, личный `CLAUDE.md`, Context7 MCP, светлая тема — без плагинов и хуков. По выбору добавляется **super** (`~/.claude-super`, команда `claude-super`) — сегодняшний полный superpowers-стек, байт-в-байт. По выбору же добавляется **g** (`~/.claude-g`, команда `claude-g`) — этап видения поверх стороннего инструмента [gstack](https://github.com/garrytan/gstack). Каждый профиль — рецепт (`lib/profiles.sh`) над общими модулями `lib/*.sh`; при первом запуске существующий super-стек в `~/.claude` конвертируется в vanilla (секреты сохраняются). chezmoi тянет этот репозиторий как external; `setup.sh` запускается руками — чеклист chezmoi подсказывает, когда HEAD клона сдвинулся. Секреты спрашиваются один раз в локальное хранилище вне git — ничего секретного в репозиторий не попадает.
+Самостоятельный репозиторий, который ставит конфигурацию Claude Code одной идемпотентной командой — в виде нескольких независимых **профилей**, каждый в своём каталоге. `setup.sh` всегда раскатывает лёгкий профиль **vanilla** (`~/.claude`, обычный `claude`): статуслайн, личное правило стиля письма, Context7 MCP, тема `auto` — без сторонних плагинов. По выбору добавляется **super** (`~/.claude-super`, команда `claude-super`) — сегодняшний полный superpowers-стек, байт-в-байт. Каждый профиль — рецепт (`lib/profiles.sh`) над общими модулями `lib/*.sh`; хуки и MCP-серверы профиля лежат в сгенерированном плагине `skills/claudefiles` (см. «Сгенерированный плагин»); при первом запуске существующий super-стек в `~/.claude` конвертируется в vanilla (секреты сохраняются). chezmoi тянет этот репозиторий как external; `setup.sh` запускается руками — чеклист chezmoi подсказывает, когда HEAD клона сдвинулся. Секреты спрашиваются один раз в локальное хранилище вне git — ничего секретного в репозиторий не попадает.
 
 ## Профили
 
 | Профиль | Каталог | Вызов | Содержимое |
 |---------|---------|-------|------------|
-| **vanilla** | `~/.claude` (дефолт, ставится всегда) | `claude` | статуслайн (`claude/statusline/statusline.sh`) с бейджем профиля (`[vanilla]`/`[super]`/`[g]`) слева, личный marker-блок в `CLAUDE.md`, Context7 MCP (включён безусловно) и Linear MCP по флагу, светлая тема, `tui: fullscreen`, vim-режим поля ввода (`editorMode: vim`); без плагинов, без хуков. `model`/`effortLevel` не управляются `setup.sh` — их выставляет сам пользователь. |
-| **super** | `~/.claude-super` (по флагу `profile_super`) | `claude-super` | сегодняшний полный superpowers-стек: плагин `superpowers@claude-plugins-official` и detect-dotnet хук (всегда для super), опционально `dotnet@dotnet-agent-skills`/`codex@openai-codex`, codex-наж в `CLAUDE.md`, MCP по флагам (включая Linear), `model: opus[1m]`, `effortLevel: xhigh`, тёмная тема, статуслайн (тот же `claude/statusline/statusline.sh`) с бейджем профиля (`[vanilla]`/`[super]`/`[g]`) слева. |
-| **g** | `~/.claude-g` (по флагу `profile_gstack`) | `claude-g` | gstack (23 скилла-роли, около 50 скиллов всего), та же ванильная база (статуслайн с бейджем, звук, context7 MCP и Linear MCP по флагу, личный marker-блок), плюс marker-блок про `docs/vision`; `model: opus[1m]`, `effortLevel: xhigh`; без плагинов и без SessionStart-хука. |
+| **vanilla** | `~/.claude` (дефолт, ставится всегда) | `claude` | статуслайн (`claude/statusline/statusline.sh`) с бейджем профиля (`[vanilla]`/`[super]`) слева, правило `rules/personal.md`, Context7 MCP (включён безусловно) и Linear MCP по флагу, тема `auto`, `tui: fullscreen`, vim-режим поля ввода (`editorMode: vim`); из хуков только звук хода; без сторонних плагинов. `model`/`effortLevel` не управляются `setup.sh` — их выставляет сам пользователь. |
+| **super** | `~/.claude-super` (по флагу `profile_super`) | `claude-super` | сегодняшний полный superpowers-стек: плагин `superpowers@claude-plugins-official` и detect-dotnet хук (всегда для super), опционально `dotnet@dotnet-agent-skills`/`codex@openai-codex`, правило `rules/codex-review.md`, MCP по флагам (включая Linear), `model: opus[1m]`, `effortLevel: xhigh`, тема `auto`, статуслайн (тот же `claude/statusline/statusline.sh`) с бейджем профиля слева. |
 
-Для каждого профиля `setup.sh` генерирует исполняемый wrapper `~/.local/bin/claude-<profile>` (`claude-vanilla`, `claude-super`, `claude-g`), который задаёт `CLAUDE_CONFIG_DIR` и вызывает общий запускатель памяти. Генерация идемпотентна; чужие команды не перезаписываются. Установщик сам добавляет помеченный блок PATH в настройки Bash и поддерживаемые настройки zsh; после установки нужен новый терминал. Обычный `claude` также проходит через запускатель, upstream-бинарник не заменяется. Авторизация общая: в каждый не-дефолтный каталог `setup.sh` кладёт `.credentials.json` — симлинк на `~/.claude/.credentials.json` (там лежит реальный файл, который пишет `claude login`), так что `claude-super` не требует повторного логина. История сессий (`history.jsonl`) при этом раздельная на каждый каталог. Новый профиль добавляется одной записью в `lib/profiles.sh` (функция `recipe_<name>` + каталог `~/.claude-<name>`), без переписывания оркестратора.
+Для каждого профиля `setup.sh` генерирует исполняемый wrapper `~/.local/bin/claude-<profile>` (`claude-vanilla`, `claude-super`), который задаёт `CLAUDE_CONFIG_DIR` и вызывает общий запускатель памяти. Генерация идемпотентна; чужие команды не перезаписываются. Установщик сам добавляет помеченный блок PATH в настройки Bash и поддерживаемые настройки zsh; после установки нужен новый терминал. Обычный `claude` также проходит через запускатель, upstream-бинарник не заменяется. Авторизация общая: в каждый не-дефолтный каталог `setup.sh` кладёт `.credentials.json` — симлинк на `~/.claude/.credentials.json` (там лежит реальный файл, который пишет `claude login`), так что `claude-super` не требует повторного логина. История сессий (`history.jsonl`) при этом раздельная на каждый каталог. Новый профиль добавляется одной записью в `lib/profiles.sh` (функция `recipe_<name>` + каталог `~/.claude-<name>`), без переписывания оркестратора.
 
 ## Что делает `setup.sh`
 
-`lib/*.sh` — сфокусированные модули, каждый тестируется против фейкового `claude` и фикстур-`$HOME`; `lib/profiles.sh` компонует их в рецепты профилей (`recipe_vanilla`, `recipe_super`, `recipe_g`). Оркестратор `setup.sh` гоняет по порядку:
+`lib/*.sh` — сфокусированные модули, каждый тестируется против фейкового `claude` и фикстур-`$HOME`; `lib/profiles.sh` компонует их в рецепты профилей (`recipe_vanilla`, `recipe_super`). Оркестратор `setup.sh` гоняет по порядку:
 
-1. **preflight** — проверка git/python3; про `claude` предупреждает, но не падает.
-2. **config** — спрашивает (только при TTY; без TTY — падает с понятным списком, а не висит), какие профили ставить (`vanilla` — всегда; `super` — по флагу `profile_super`; `g` — по флагу `profile_gstack`), при выбранном `super` — его флаги (`dotnet_skills`, `codex_review`, `codex_plugin`, `playwright`, `azure_mcp`, `ado` и ADO-секреты), плюс общие `context7`, `linear` и `kb` (нужны и vanilla, и super, и g; у `kb` спрашивается ещё путь волта) — всё читается/пишется в `~/.config/claudefiles/secrets.json`.
-3. **deps** — по флагам выбранных профилей проверяет системные зависимости и предлагает поставить недостающие через `pacman` (Arch-only, `y/N` → `sudo pacman`): `node`/`npx` — всегда (vanilla безусловно поднимает Context7), `chromium` для Playwright и `dotnet-sdk` для .NET-плагина — только если выбран `super` с соответствующим флагом, `bun` — только если выбран `g` (без него инсталлятор gstack не стартует). Любая ветка не фатальна — нет TTY/`pacman`/`sudo` печатает ручную команду и продолжает.
-4. **профили** — для каждого выбранного профиля (`vanilla`, затем `super`, затем `g`, если выбраны) в **subshell** с `CLAUDEFILES_TARGET`/`CLAUDE_CONFIG_DIR`, указывающими на его каталог, гонится рецепт:
-   - `settings.json` — заменяет управляемые ключи профиля из его шаблона (`settings.vanilla.template.json`: `theme`, `tui`, `editorMode`, `statusLine`; `settings.super.template.json`: `theme`, `tui`, `editorMode`, `statusLine` (тот же скрипт, что у vanilla) плюс `model`, `effortLevel`, `enabledPlugins`, `extraKnownMarketplaces`, `hooks`; `settings.g.template.json`: `theme`, `tui`, `editorMode`, `statusLine`, `model`, `effortLevel`, `hooks` (Stop/Notification, без SessionStart) — без `enabledPlugins`), сохраняя чужие ключи. Управляемый ключ, отсутствующий в шаблоне профиля, удаляется из target — этим первый прогон на дефолтном каталоге снимает весь super-стейт (миграция «был super → стал vanilla»); `model`/`effortLevel` при этом чистятся только one-time (если раньше был включён super), дальше не трогаются.
-   - `skills` — копирует `context7-mcp` всегда; `codex-review` и `dotnet-router` — только в рецепте super, по его флагам. Выключенный флаг убирает свой скилл (не оставляет следов). Рецепт `g` использует ту же ветку, что vanilla (только `context7-mcp`) — скиллы gstack ставит отдельно свой рецепт (см. `gstack` ниже).
-   - `claude.md` — рецепт super при `codex_review=true` вписывает codex-наж marker-блоком; рецепт vanilla вместо него вписывает личный marker-блок со стилем письма. Рецепт `g` пишет и личный marker-блок, и marker-блок про видение (`docs/vision/`) в роли producer; рецепт super пишет тот же блок в роли consumer, если выбран `profile_gstack`, иначе снимает его. Все идемпотентны и сохраняют остальное содержимое файла.
-   - `plugins` (только рецепт super) — идемпотентно ставит `superpowers@claude-plugins-official` (всегда для super), при `dotnet_skills=true` — `dotnet@dotnet-agent-skills`, при эффективном `codex_review && codex_plugin` — `codex@openai-codex`; добавляет их marketplace при отсутствии (гварды: повторный запуск — no-op).
-   - `kb` (по флагу, во всех трёх рецептах) — создаёт скелет волта базы знаний, переносит стор auto memory туда через `env.CLAUDE_CODE_REMOTE_MEMORY_DIR`, кладёт политику `rules/kb.md` и симлинк `rules/kb-index.md` на общий индекс. Выключенный флаг снимает записи и файлы, но не заметки (см. «База знаний» ниже).
-   - `gstack` (только рецепт `g`) — клонирует/обновляет апстрим gstack в `skills/gstack` и гоняет его инсталлятор, когда HEAD сдвинулся (подробности — в разделе «Профиль g (этап видения)» ниже); провал роняет только профиль `g`.
-   - `mcp` — сверяет user-scope MCP-серверы каталога профиля с его собственным манифестом (`managed-mcp.<profile>.json`): vanilla и g всегда получают `context7` плюс `linear` по флагу, super — набор по своим флагам; чужие/неуправляемые серверы не трогает. На дефолтном каталоге первый прогон подхватывает legacy `managed-mcp.json` как «прошлый манифест» и снимает старые super-серверы. Linear единственный удалённый сервер в наборе — `claude mcp add-json` кладёт его в конфиг, но включается он отдельной фазой ниже, после того как все профили провижнуты.
+1. **preflight** — проверка git/python3; про `claude` предупреждает, но не падает. Если `claude` стоит, но старше 2.1.329 (пол версии), `setup.sh` останавливается с просьбой выполнить `claude update`. Каждый вызов `claude`, который делает установщик, идёт через `cli_run`: с `timeout` и пустым stdin, чтобы зависший CLI не вешал прогон; все границы разом переопределяет `CLAUDEFILES_CLI_TIMEOUT` (секунды).
+2. **config** — спрашивает (только при TTY; без TTY — падает с понятным списком, а не висит), какие профили ставить (`vanilla` — всегда; `super` — по флагу `profile_super`), при выбранном `super` — его флаги (`dotnet_skills`, `codex_review`, `codex_plugin`, `playwright`, `azure_mcp`, `ado` и ADO-секреты), плюс общие `context7`, `linear` и `kb` (нужны обоим профилям; у `kb` спрашивается ещё путь волта) — всё читается/пишется в `~/.config/claudefiles/secrets.json`.
+3. **deps** — по флагам выбранных профилей проверяет системные зависимости и предлагает поставить недостающие через `pacman` (Arch-only, `y/N` → `sudo pacman`): `node`/`npx` — всегда (vanilla безусловно поднимает Context7), `chromium` для Playwright и `dotnet-sdk` для .NET-плагина — только если выбран `super` с соответствующим флагом. Любая ветка не фатальна — нет TTY/`pacman`/`sudo` печатает ручную команду и продолжает.
+4. **профили** — для каждого выбранного профиля (`vanilla`, затем `super`, если выбран) в **subshell** с `CLAUDEFILES_TARGET`/`CLAUDE_CONFIG_DIR`, указывающими на его каталог, гонится рецепт:
+   - `plugin` — `lib/py/profile_plugin.py` пишет в `<профиль>/skills/claudefiles` плагин профиля: `.claude-plugin/plugin.json`, `hooks/hooks.json` и `.mcp.json` (права 600, там могут лежать секреты). Каталог чужой — не наш `plugin.json`, симлинк, непустая папка без манифеста — не трогается, профиль уходит в провал. Подробности ниже в «Сгенерированный плагин».
+   - `plugins` (только рецепт super) — идемпотентно ставит `superpowers@claude-plugins-official` (всегда для super), при `dotnet_skills=true` — `dotnet@dotnet-agent-skills`, при эффективном `codex_review && codex_plugin` — `codex@openai-codex`; добавляет их marketplace при отсутствии. Плагины ставятся **до** записи `settings.json`.
+   - `settings.json` — заменяет управляемые ключи профиля из его шаблона (`settings.vanilla.template.json`: `theme`, `tui`, `editorMode`, `statusLine`; `settings.super.template.json`: те же плюс `model`, `effortLevel`, `enabledPlugins`, `extraKnownMarketplaces`), сохраняя чужие ключи и чужие хуки. Шаблоны ставят `"theme": "auto"`. Управляемый ключ, отсутствующий в шаблоне профиля, удаляется из target — этим первый прогон на дефолтном каталоге снимает весь super-стейт (миграция «был super → стал vanilla»); `model`/`effortLevel` при этом чистятся только one-time (если раньше был включён super), дальше не трогаются. Старые хуки прежних версий (`detect-dotnet.sh` и звук `ready.wav` в точной прежней форме) из `hooks` снимаются, но только когда плагин профиля уже записан.
+   - `rules` — `rules/personal.md` (vanilla) и `rules/codex-review.md` (super при `codex_review=true`): первая строка файла `<!-- claudefiles-managed: <имя> -->`, остальное — текст правила. Файл без такой строки и симлинк не трогаются (предупреждение). Выключенный флаг удаляет свой файл. Старые marker-блоки `claudefiles:personal`, `claudefiles:codex-review` и `claudefiles:vision` в `CLAUDE.md` снимаются (`lib/py/claudemd_strip.py`), остальное содержимое файла сохраняется; снятие идёт только после того, как плагин записан.
+   - `skills` — копирует `context7-mcp` всегда; `codex-review` и `dotnet-router` — только в рецепте super, по его флагам. Выключенный флаг убирает свой скилл (не оставляет следов).
+   - `kb` (по флагу, в обоих рецептах) — создаёт скелет волта базы знаний, переносит стор auto memory туда через `env.CLAUDE_CODE_REMOTE_MEMORY_DIR`, кладёт политику `rules/kb.md` и симлинк `rules/kb-index.md` на общий индекс. Выключенный флаг снимает записи и файлы, но не заметки (см. «База знаний» ниже).
+   - `mcp` (миграция) — когда плагин профиля записан, снимает MCP-регистрации, которые оставили прежние версии: по манифесту `managed-mcp.<profile>.json` (для vanilla ещё и по старому `managed-mcp.json`) читает имена и убирает их через `claude mcp remove --scope user` из хранилищ профиля (для vanilla и из `~/.claude.json`). Манифест удаляется, только когда все его серверы действительно сняты; иначе остаётся до следующего прогона. Серверы, добавленные руками, не трогаются. Сами серверы теперь живут в `.mcp.json` плагина: их id `plugin:claudefiles:<имя>`, инструменты `mcp__plugin_claudefiles_<сервер>__*`.
    - после успешного рецепта — симлинк `.credentials.json` и wrapper `~/.local/bin/claude-<profile>` (оба — только для не-дефолтных каталогов).
 5. **verify** — валидирует `settings.json` каждого выбранного профиля через `python3 -m json.tool`; не фатально.
 
 Провал раскатки одного профиля не рушит остальные, но агрегируется: если хоть один профиль упал, `setup.sh` печатает список и выходит `exit 1` — **до** следующего шага, потому что упавший профиль не место для браузерного OAuth-логина.
 
-6. **linear auth** — только при `flags.linear=true` и только если предыдущий шаг не остановил прогон: для каждого выбранного профиля, в своей подоболочке с `CLAUDE_CONFIG_DIR`, указывающим на его каталог, `mcp_linear_login` смотрит на `claude mcp get linear` и решает по статусу — сервер найден, нужна авторизация, есть TTY → открывает браузер (`claude mcp login linear`); сервер найден и уже авторизован → молчит; сервер найден, нужна авторизация, TTY нет (например, SSH-сессия без иксов) → печатает ручную команду; сервер отсутствует в конфиге профиля (дрейф манифеста), проверка статуса не уложилась в таймаут, или статус не распознан → предупреждает и продолжает. Ни одна ветка не роняет `setup.sh`. По SSH `_has_tty` истинна, а браузера нет — в такой сессии логиньтесь вручную командой `claude mcp login linear --no-browser`.
+6. **linear auth** — только при `flags.linear=true` и только если предыдущий шаг не остановил прогон: для каждого выбранного профиля, в своей подоболочке с `CLAUDE_CONFIG_DIR`, указывающим на его каталог, `mcp_linear_login` смотрит на `claude mcp get plugin:claudefiles:linear` и решает по статусу — сервер найден, нужна авторизация, есть TTY → открывает браузер (`claude mcp login plugin:claudefiles:linear`); сервер найден и уже авторизован → молчит; сервер найден, нужна авторизация, TTY нет (например, SSH-сессия без иксов) → печатает ручную команду; сервер отсутствует в конфиге профиля (дрейф), проверка статуса не уложилась в таймаут, или статус не распознан → предупреждает и продолжает. Ни одна ветка не роняет `setup.sh`. По SSH `_has_tty` истинна, а браузера нет — в такой сессии логиньтесь вручную командой `claude mcp login plugin:claudefiles:linear --no-browser`.
 
 Запущенный дважды `setup.sh` не даёт diff ни в одном каталоге и выходит 0.
+
+После апгрейда с прежних версий: id Linear сменился (`linear` → `plugin:claudefiles:linear`), поэтому в каждом профиле нужен один новый логин; фаза **linear auth** предложит его сама. Профиль `g` снят: `setup.sh` удаляет свою обёртку `~/.local/bin/claude-g` и манифесты `managed-mcp.g.json`/`managed-kb.g.json`, а каталог `~/.claude-g` оставляет — его можно удалить руками.
+
+## Сгенерированный плагин
+
+В каждом профиле `setup.sh` пишет плагин `claudefiles` в `<профиль>/skills/claudefiles` (генератор `lib/py/profile_plugin.py`, запись атомарная, повторный прогон не меняет байты):
+
+- `.claude-plugin/plugin.json` — имя `claudefiles`;
+- `hooks/hooks.json` — звук хода на `Stop` и `Notification` (`paplay` `claude/sounds/ready.wav`) в обоих профилях и `SessionStart` с `detect-dotnet.sh` только у super;
+- `.mcp.json` — серверы из `claude/mcp/build_servers.py` по `secrets.json`, права 600. Id серверов `plugin:claudefiles:<имя>`, имена инструментов `mcp__plugin_claudefiles_<сервер>__*`.
+
+Чужое в `settings.json` генератор не трогает: свои хуки пользователя переживают прогон, а прежние хуки claudefiles снимаются только по точному совпадению команды и только после того, как плагин записан. Принцип везде один: сначала замена, потом снятие старого.
+
+## Диагностика
+
+`./setup.sh --doctor` ничего не меняет и показывает расхождения: клон против `last-applied-head` и `origin/main`, версию `claude`, зависимости под флаги, запускатель памяти, по каждому профилю обёртку, ссылку на `.credentials.json`, совпадение `settings.json`, `skills/claudefiles` и `rules/` с тем, что записал бы `setup.sh`, остатки манифестов, состояние плагинов и MCP-серверов по `claude plugin list --json` и `claude mcp list`. Строки `OK`/`WARN`/`INFO`; есть предупреждения — код выхода 1, иначе `doctor: all good`.
 
 ## Системные зависимости
 
@@ -46,7 +61,6 @@
 | `chromium` | `chromium` | браузер Playwright MCP | `playwright` |
 | `.NET SDK` (`dotnet`) | `dotnet-sdk` | C# language server / dotnet-плагин | `dotnet_skills` |
 | `codex` CLI (≥0.142.5) | `npm i -g @openai/codex` | Codex cross-review спек/планов/диффов | `codex_review` |
-| `bun` | `bun` | инсталлятор gstack (его `setup` выходит без bun) | `profile_gstack` |
 
 `claude` CLI фаза не ставит — это задача chezmoi-бутстрапа; preflight про это предупреждает, но не падает. Проверка `chromium` согласована с резолвером `build_servers.py` (учитывает тот же override `playwright.chromium_path`). Не-Arch (нет `pacman`) — печатается ручная команда, прогон не падает.
 
@@ -86,7 +100,7 @@ git clone https://github.com/stpntkhnv/claudefiles.git ~/dev/claudefiles && cd ~
 
 Что сносится: `settings.json` (переписывается ровно из шаблона), `settings.local.json`,
 `settings.json.bak*`, `CLAUDE.md`, `skills/`, `plugins/`, `rules/`, `agents/`, `commands/`,
-`output-styles/`, маркер gstack, все user-scope MCP-серверы, `secrets.json` и MCP-манифесты.
+`output-styles/`, все user-scope MCP-серверы и `secrets.json`. Сгенерированный плагин `skills/claudefiles` уходит вместе с `skills/` и пишется заново.
 
 Что сохраняется: `.credentials.json` (вы не разлогинитесь), `projects/` с транскриптами,
 `history.jsonl`, `sessions/`, кеши, `.claude.json` кроме ключа `mcpServers`.
@@ -95,7 +109,7 @@ git clone https://github.com/stpntkhnv/claudefiles.git ~/dev/claudefiles && cd ~
 профиля не трогается, о нём печатается предупреждение.
 
 Перед первым удалением всё удаляемое копируется в `~/.config/claudefiles/clean-backups/<время>/`
-(права 700), кроме клона gstack на 1.5G. Любая ошибка бэкапа отменяет прогон до удаления. Путь
+(права 700). Любая ошибка бэкапа отменяет прогон до удаления. Путь
 бэкапа печатается дважды: сразу при создании каталога (до первого удаления) и повторно в конце
 полностью успешного прогона.
 
@@ -108,18 +122,16 @@ cp -a ~/.config/claudefiles/clean-backups/<время>/<профиль>/. ~/.cla
 Для `vanilla` цель: `~/.claude`, а не `~/.claude-vanilla`.
 
 Требования: TTY (ответы сносятся, вводить их заново придётся руками), `claude` на PATH и
-доступный github. Профиль `g` дополнительно требует `bun` и разрешающийся репозиторий gstack:
-без них он не чистится вовсе, клон и маркер остаются, профиль уходит в `PROVISION_FAILED`.
-Чистая установка профиля `g` заново клонирует gstack и прогоняет его инсталлятор: это долго.
+доступный github.
 
 ## Секреты
 
 Живут только в `~/.config/claudefiles/` — вне репозитория, `chmod 600`:
 
-- **`secrets.json`** — флаги (`profile_super`, `profile_gstack`, `context7`, `linear`, `playwright`, `azure_mcp`, `ado`, `dotnet_skills`, `codex_review`, `codex_plugin`), `context7_api_key`, ADO email/orgs/PAT-ы. Заполняется prompt-once при TTY. Авторизацию Codex (`~/.codex/auth.json`) и OAuth-токен Linear claudefiles **не** трогает — это `codex login` и `claude mcp login linear`.
-- **`managed-mcp.<profile>.json`** — манифест применённых MCP-серверов профиля (для сверки и удаления ровно своего); содержит base64-PAT для ADO (в профиле super), поэтому тоже `600`. Legacy `managed-mcp.json` (из до-профильной раскладки) потребляется один раз при миграции дефолтного каталога и затем удаляется.
+- **`secrets.json`** — флаги (`profile_super`, `context7`, `linear`, `playwright`, `azure_mcp`, `ado`, `dotnet_skills`, `codex_review`, `codex_plugin`), `context7_api_key`, ADO email/orgs/PAT-ы. Заполняется prompt-once при TTY. Авторизацию Codex (`~/.codex/auth.json`) и OAuth-токен Linear claudefiles **не** трогает — это `codex login` и `claude mcp login linear`.
+- **`managed-mcp.<profile>.json`** — остаток прежних версий: список MCP-серверов, которые они зарегистрировали. Новый `setup.sh` ничего в него не пишет, а только читает, чтобы снять эти регистрации, и затем удаляет файл (legacy `managed-mcp.json` из до-профильной раскладки — так же). Секреты серверов теперь лежат в `<профиль>/skills/claudefiles/.mcp.json` с правами 600.
 
-Миграция на существующей машине: `linear` — такой же обязательный флаг, как `profile_gstack`: `./setup.sh --non-interactive` падает с `missing required flag 'flags.linear'`, пока флаг не заведён. Один раз запустить `./setup.sh` из терминала — или засеять без TTY:
+Миграция на существующей машине: `linear` — обязательный флаг: `./setup.sh --non-interactive` падает с `missing required flag 'flags.linear'`, пока флаг не заведён. Один раз запустить `./setup.sh` из терминала — или засеять без TTY:
 ```bash
 python3 ~/.local/share/claudefiles/lib/py/config_io.py setbool \
   ~/.config/claudefiles/secrets.json flags.linear false
@@ -177,7 +189,7 @@ CLAUDEFILES_KB_SMOKE=1 bash skills/tools/smoke-kb.sh
 
 Синхронизация волта между машинами (Syncthing, Obsidian Sync) — отдельная задача, claudefiles её не настраивает. Если волт синкается, помните: приватная проектная память покидает машину, поэтому политика в `rules/kb.md` запрещает писать туда секреты, а синк лучше включать списком того, что синкается, а не списком исключений.
 
-Миграция на существующей машине: `kb`, как `linear` и `profile_gstack`, обязательный флаг — `./setup.sh --non-interactive` падает с `missing required flag 'flags.kb'`, пока он не заведён. Один раз запустить `./setup.sh` из терминала — или засеять без TTY:
+Миграция на существующей машине: `kb`, как `linear`, обязательный флаг — `./setup.sh --non-interactive` падает с `missing required flag 'flags.kb'`, пока он не заведён. Один раз запустить `./setup.sh` из терминала — или засеять без TTY:
 ```bash
 python3 ~/.local/share/claudefiles/lib/py/config_io.py setbool \
   ~/.config/claudefiles/secrets.json flags.kb false
@@ -211,60 +223,24 @@ python3 ~/.local/share/claudefiles/lib/py/config_io.py set \
 Опциональный флаг **`codex_review`** добавляет второго, максимально непохожего ревьюера — [Codex](https://github.com/openai/codex) (по умолчанию gpt-6-astra, модель и усилие выбираются под задачу) — поверх самопроверки superpowers. На трёх чекпоинтах (спека, план, дифф кода) артефакт уходит в Codex, а провалидированные замечания вплетаются в то, что показывается пользователю. Ревью **совещательное и однопроходное**: Codex советует, но не блокирует; findings триажатся дисциплиной `receiving-code-review`.
 
 - **Скилл `codex-review`** — «мозг» фичи: роутинг по типу артефакта (`codex exec` для `.md`-спек/планов в read-only sandbox репозитория, `codex review --base` для диффа), пиннинг модели inline (`-c model=…`), мягкая деградация при отсутствии/неавторизованности `codex`. Флаг `codex_review` спрашивается только при выбранном профиле `super`; скилл ставится копией в `~/.claude-super/skills`.
-- **Наж в `CLAUDE.md` профиля super** (`~/.claude-super/CLAUDE.md`) — marker-блок (безусловное правило, всегда в контексте), напоминающий прогнать скилл на чекпоинтах. Управляется идемпотентно; выключение флага убирает блок, сохраняя пользовательское содержимое.
-- **Предусловие — `codex login`.** claudefiles владеет только скиллом и нажем; авторизация Codex живёт в `~/.codex/auth.json` и остаётся за пользователем. readiness-фаза сообщает версию `codex` и статус логина; глобальный `~/.codex/config.toml` не трогается (модель/effort передаются inline на каждом вызове).
+- **Наж в `rules/codex-review.md` профиля super** (`~/.claude-super/rules/codex-review.md`) — файл правила (безусловное, всегда в контексте), напоминающий прогнать скилл на чекпоинтах. Управляется идемпотентно; выключение флага удаляет файл, если он наш.
+- **Предусловие — `codex login`.** claudefiles владеет только скиллом и правилом; авторизация Codex живёт в `~/.codex/auth.json` и остаётся за пользователем. `./setup.sh --doctor` сообщает версию `codex` и статус логина; глобальный `~/.codex/config.toml` не трогается (модель/effort передаются inline на каждом вызове).
 - **Опциональный `codex_plugin`** (по умолчанию off, эффективно `codex_review && codex_plugin`) — доставляет плагин `codex@openai-codex` для adversarial-режима. Никогда не включён, пока выключен `codex_review`.
-
-## Профиль g (этап видения)
-
-Третий профиль **`g`** (`~/.claude-g`, команда `claude-g`, флаг `profile_gstack`) — комната для этапа **видения**: какие фичи нужны, что решено, от чего отказались, как это должно выглядеть и ощущаться (`recipe_g`, `lib/profiles.sh:40-52`). Граница ответственности с `super` жёсткая: `claude-g` до спецификации не доходит, `claude-super` спецификацию не изобретает заново, а читает готовое видение.
-
-- **Передача — через `docs/vision/`.** Профиль `g` пишет в свой `CLAUDE.md` marker-блок `claudefiles:vision` в роли producer (`lib/claudemd.sh:69-72`): по итогам обсуждения — файл `docs/vision/YYYY-MM-DD-<topic>.md` с решениями. Профиль `super`, если выбран `profile_gstack`, получает тот же блок в роли consumer (`lib/claudemd.sh:73-75`, `lib/profiles.sh:25`): перед `superpowers:brainstorming` заглянуть в `docs/vision/` и не переоткрывать закрытые вопросы. Если `g` не выбран, `super` этот блок не пишет — `claudemd_vision_apply off` снимает его, сохраняя остальной `CLAUDE.md`.
-- **Клон** апстрима [gstack](https://github.com/garrytan/gstack) лежит внутри каталога профиля, `~/.claude-g/skills/gstack` (`lib/gstack.sh:27`) — как и остальные артефакты `g`, вне git.
-- **Граница доверия.** claudefiles управляет тем, **куда** ставится gstack (каталог профиля, набор флагов, отсутствие sudo и вопросов), но не тем, **что** этот инсталлятор делает. По умолчанию клон едет за апстримным HEAD, и на каждом `./setup.sh` чужой код исполняется под полными правами пользователя без ревью. Пять флагов (`--host claude`, `--no-team`, `--no-plan-tune-hooks`, `-q`, `GSTACK_SKIP_FONTS=1`) закрывают известное поведение сегодняшней версии, а не произвольное поведение будущей.
-- **Цена профиля и побочные записи (замерено на живом прогоне, не выведено из исходников).** Инсталлятор ставит зависимости через bun и тянет браузер (`bunx playwright install chromium`). Каталог профиля разрастается до **~1.5 ГБ**, а браузер уходит в общий кэш `~/.cache/ms-playwright` — то есть **за пределы профиля**; там же появляется состояние самого инструмента `~/.gstack`. Ни то, ни другое claudefiles не удаляет: снятие профиля — `gstack-uninstall`, затем `rm -rf ~/.claude-g ~/.local/bin/claude-g`. Поэтому проверка против настоящего апстрима (`skills/tools/smoke-gstack.sh`) вынесена из обычного прогона тестов и запускается явно:
-  ```bash
-  CLAUDEFILES_GSTACK_SMOKE=1 bash skills/tools/smoke-gstack.sh
-  ```
-- **Обновление по умолчанию автоматическое; маркер SHA — детектор изменений, а не пин.** Каждый прогон `gstack_apply` (`lib/gstack.sh:20`) обновляет клон (`git fetch --depth 1` + `git reset --hard FETCH_HEAD`, не `pull --ff-only` — инсталлятор правит `name:` внутри клона, поэтому worktree всегда «грязный») и запускает инсталлятор gstack заново, только если HEAD клона разошёлся с маркером `~/.claude-g/.gstack-setup-head`; иначе — no-op (`lib/gstack.sh:76-77`). То есть маркер экономит лишние прогоны инсталлятора, но не фиксирует ревизию: сдвинулся апстрим — обновились и вы.
-- **Пин ревизии — `CLAUDEFILES_GSTACK_REF`** (`lib/gstack.sh:25`). Переменная окружения с тегом, веткой или SHA — клон едет за ней вместо апстримного HEAD. **Замораживают ревизию только тег и SHA**: обновление происходит, лишь когда вы сами меняете значение. Ветка не замораживает: пин на ветку намеренно следует за её верхушкой (`lib/gstack.sh:43-45`), то есть это выбор другого канала обновлений, а не пин. Не задана (умолчание) — поведение прежнее. Пин можно поставить и на уже установленный профиль: shallow-клон при этом углубляется. Неразрешимая ревизия — не тихий откат на HEAD, а провал профиля с явным сообщением.
-  ```bash
-  CLAUDEFILES_GSTACK_REF=9f2c1ab ./setup.sh      # тег, ветка или SHA просмотренной ревизии
-  ```
-  Пин живёт в окружении, а не в `secrets.json`: для постоянного пина переменную надо экспортировать там, откуда запускается `setup.sh` (обычно shell rc — с 2026-08-01 `setup.sh` запускают руками, не из chezmoi).
-- **Провал профиля `g` изолирован.** Провал любого шага (fetch/reset/clone/rm/mkdir/запись маркера/сам инсталлятор) возвращает 1, и `recipe_g` роняет ровно профиль `g` (`lib/profiles.sh:49`), не трогая `vanilla` и `super`. Исключение — недоступный апстрим при уже установленной и совпадающей с маркером ревизии: обновление пропускается с `WARN`, профиль остаётся зелёным (`lib/gstack.sh:53-54`), иначе оффлайн-прогон ронял бы корректный профиль. Инсталлятор всегда получает `< /dev/null`: новый вопрос в апстриме должен ронять прогон, а не подвешивать его. Отдельно от stdin инсталлятор обёрнут в `timeout` (по умолчанию 1800 с, переопределяется `CLAUDEFILES_GSTACK_TIMEOUT`): на живом прогоне загрузка Chromium внутри gstack сорвалась и провисела 12 часов без единого байта прогресса — `< /dev/null` там не помогает, процесс ждёт не нас. По таймауту профиль `g` падает с явным сообщением, маркер не пишется, следующий прогон повторяет попытку.
-- **Известная проблема апстрима: `playwright install` не завершается.** На этой машине команда делает свою работу и после этого висит вечно — даже когда скачивать нечего (0.5 с CPU, дальше бесконечное ожидание); в distrobox-контейнерах распаковщик детерминированно виснет посреди архива, который системный `unzip` разбирает за секунды. Сеть ни при чём: те же архивы качаются напрямую на 29 МБ/с. gstack вызывает её (`setup:479`) только если не смог запустить браузер. Поэтому с 2026-08-01 браузеры кладутся в кэш ДО инсталлятора: `_gstack_playwright_preinstall` (`lib/gstack.sh`) спрашивает у playwright план (`bunx playwright install chromium --dry-run`), качает архивы `curl`, распаковывает системным `unzip` и ставит маркеры `INSTALLATION_COMPLETE` — проверка `chromium.launch()` апстрима проходит, и его распаковщик не запускается вовсе. Любой сбой преинсталла — только `WARN`, дальше апстримный путь как раньше; отключается `CLAUDEFILES_GSTACK_PREINSTALL=0`. Тот же обход руками, если преинсталл почему-то не смог (ревизия `1208` и версия `145.0.7632.6` — из `playwright` в `package.json` апстрима, при обновлении поменяются):
-  ```bash
-  V=145.0.7632.6; R=1208; C="$HOME/.cache/ms-playwright"
-  for n in chrome-linux64:chromium-$R chrome-headless-shell-linux64:chromium_headless_shell-$R; do
-    z="${n%%:*}"; d="$C/${n##*:}"
-    curl -sSL -o /tmp/pw.zip "https://cdn.playwright.dev/builds/cft/$V/linux64/$z.zip"
-    mkdir -p "$d" && unzip -q -o /tmp/pw.zip -d "$d" && touch "$d/INSTALLATION_COMPLETE"
-  done; rm -f /tmp/pw.zip
-  ```
-  После этого `CLAUDEFILES_GSTACK_SMOKE=1 bash skills/tools/smoke-gstack.sh` проходит целиком: установка, скиллы в профиле, второй прогон no-op, `~/.claude` не тронут.
-- **Миграция на существующей машине.** `profile_gstack` — обязательный флаг: `./setup.sh --non-interactive` падает с `missing required flag 'flags.profile_gstack'`, пока флаг не заведён. Один раз запустить `./setup.sh` из терминала (спросит) — или засеять без TTY:
-  ```bash
-  python3 ~/.local/share/claudefiles/lib/py/config_io.py setbool \
-    ~/.config/claudefiles/secrets.json flags.profile_gstack false
-  ```
-- **`~/.gstack` не под управлением claudefiles.** Это домашний каталог самого инструмента gstack (`config.yaml`, аналитика, `projects/`), а не Claude Code; `gstack-config`, `gstack-analytics`, `gstack-uninstall` пользователь запускает сам, без переменных окружения claudefiles.
-- Выключение `profile_gstack` не удаляет `~/.claude-g` — симметрично с `profile_super`/`~/.claude-super`; каталог просто перестаёт обновляться. Ручная чистка: `gstack-uninstall`, затем `rm -rf ~/.claude-g && rm -f ~/.local/bin/claude-g`.
 
 ## Раскладка
 
 ```
-setup.sh                      # оркестратор: preflight → config → deps → профили (vanilla + super + g) → verify → linear auth
-lib/*.sh                      # config, deps, settings, skills, plugins, mcp, hooks, claudemd, gstack, kb, profiles, common, apply-if-changed
-lib/py/                       # config_io.py, jsonmerge.py, kb_settings.py, repo_memory.py, launcher_path.py
-claude/settings/              # settings.vanilla.template.json + settings.super.template.json + settings.g.template.json (управляемые ключи профиля)
-claude/statusline/statusline.sh   # статуслайн (vanilla, super и g)
+setup.sh                      # оркестратор: preflight → config → deps → профили (vanilla + super) → verify → linear auth
+lib/*.sh                      # config, deps, settings, skills, plugins, mcp, rules, kb, profiles, clean, doctor, common
+lib/py/                       # config_io.py, jsonmerge.py, profile_plugin.py, mcp_legacy.py, claudemd_strip.py, doctor_checks.py, kb_settings.py, repo_memory.py, launcher_path.py
+claude/settings/              # settings.vanilla.template.json + settings.super.template.json (управляемые ключи профиля)
+claude/statusline/statusline.sh   # статуслайн (vanilla и super)
 claude/skills/context7-mcp/   # SKILL.md (копируется в каждый профиль)
 claude/skills/codex-review/   # SKILL.md кросс-ревьюера (копируется в super при codex_review)
 claude/skills/kb-curate/      # SKILL.md курирования базы знаний (копируется в профиль при kb)
 claude/skills/dotnet-router/  # SKILL.md роутера (каталог генерируется, вне git; только для super при dotnet_skills)
-claude/mcp/build_servers.py   # сборка MCP-конфига из secrets.json, per-профиль
-claude/hooks/detect-dotnet.sh # SessionStart-хук (только профиль super)
+claude/mcp/build_servers.py   # сборка MCP-серверов из secrets.json, per-профиль (идут в .mcp.json плагина)
+claude/hooks/detect-dotnet.sh # SessionStart-хук (только профиль super, через плагин)
 skills/tools/                 # генератор каталога + все test-*.sh + run-all-tests.sh
 skills/dotnet-skills/         # read-only клон (не в git, клонирует setup.sh)
 docs/superpowers/             # спека, план, смоук-протоколы

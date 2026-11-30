@@ -4,7 +4,7 @@
 
 ## Ключи
 
-- `flags.<name>`: булевы (JSON-bool): `profile_super`, `profile_gstack`, `dotnet_skills`, `codex_review`, `codex_plugin`, `playwright`, `azure_mcp`, `ado`, `context7`, `linear`, `kb`.
+- `flags.<name>`: булевы (JSON-bool): `profile_super`, `dotnet_skills`, `codex_review`, `codex_plugin`, `playwright`, `azure_mcp`, `ado`, `context7`, `linear`, `kb`.
 - `ado.email`, `ado.orgs` (массив), `ado.pat.<org>` (секрет per-org).
 - `context7_api_key` (секрет, пусто = free tier).
 - `playwright.chromium_path` (override пути к chromium).
@@ -22,7 +22,7 @@
 - `env_prev`: значение, которое было у ключа до нас; при выключении оно возвращается на место, а не удаляется.
 - `permissions_allow`: строки, которые мы добавили в `permissions.allow`. Правило, которое пользователь написал сам, сюда не попадает и потому при выключении не снимается.
 
-Смысл манифеста тот же, что у `managed-mcp.<profile>.json`: снять ровно своё. `jsonmerge.py` для этих двух ключей не годится — он заменяет управляемый ключ целиком (`lib/py/jsonmerge.py:41-47`), а под `env` и `permissions` живут записи пользователя.
+Смысл манифеста: снять ровно своё. `jsonmerge.py` для этих двух ключей не годится — он заменяет управляемый ключ целиком (`lib/py/jsonmerge.py:41-47`), а под `env` и `permissions` живут записи пользователя.
 
 ## Семантика записи
 

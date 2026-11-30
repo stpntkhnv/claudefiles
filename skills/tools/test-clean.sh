@@ -144,7 +144,7 @@ chmod 700 "$b/fc/CLAUDE.md"
 # --- clean_verify: the audit. Always 0; every finding is a warn on stderr.
 vd="$h/.claude"; mkdir -p "$vd/skills/context7-mcp"
 # The baseline settings.json must carry exactly the vanilla template's top-level key set. Seeding
-# it with unrelated keys would make check #4 fire from the very first call, and the drift assertion
+# it with unrelated keys would make the key check fire from the very first call, and the drift assertion
 # further down would then pass whether or not its mutation took effect.
 python3 -c 'import json,sys;json.dump(json.load(open(sys.argv[1])),open(sys.argv[2],"w"))' \
   "$cf/claude/settings/settings.vanilla.template.json" "$vd/settings.json"
