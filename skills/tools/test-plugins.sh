@@ -32,7 +32,7 @@ chk "rerun: no marketplace add"   noln "plugin marketplace add" "$L"
 
 # --- substring collision must NOT count as installed (finding 9) ---
 setup_fixture_home >/dev/null; L="$(fake_claude_calls)"
-printf '%s\n' "superpowers@claude-plugins-official-x" > "$CLAUDE_FAKE_STATE/plugins"
+printf '%s\n' "superpowers@claude-plugins-official-x" > "$(fake_state_dir)/plugins"
 plugins_apply false
 chk "collision: superpowers still installed" hasln "plugin install superpowers@claude-plugins-official" "$L"
 

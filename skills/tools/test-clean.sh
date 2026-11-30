@@ -232,11 +232,11 @@ CLAUDEFILES_TARGET="$vd" clean_profile vanilla >/dev/null 2>&1
 # install errors, and after a clean the plugins/ dir is gone, so a silent loss must be visible here.
 sd="$h/.claude-super"; mkdir -p "$sd/skills"
 python3 -c 'import json,sys;json.dump({"enabledPlugins":{"superpowers@claude-plugins-official":True,"dotnet@dotnet-agent-skills":True}},open(sys.argv[1],"w"))' "$sd/settings.json"
-: > "$CLAUDE_FAKE_STATE/plugins"
+: > "$(fake_state_dir "$sd")/plugins"
 out="$(clean_verify super "$cf" 2>&1)"
 printf '%s' "$out" | grep -qF "plugin 'superpowers@claude-plugins-official' is NOT installed" \
   || { echo "FAIL missing-plugin-not-reported"; exit 1; }
-printf 'superpowers@claude-plugins-official\ndotnet@dotnet-agent-skills\n' > "$CLAUDE_FAKE_STATE/plugins"
+printf 'superpowers@claude-plugins-official\ndotnet@dotnet-agent-skills\n' > "$(fake_state_dir "$sd")/plugins"
 out="$(clean_verify super "$cf" 2>&1)"
 printf '%s' "$out" | grep -qF 'is NOT installed' && { echo "FAIL false-positive-on-installed-plugins"; exit 1; }
 

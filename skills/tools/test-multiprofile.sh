@@ -89,6 +89,9 @@ CLAUDEFILES_ASSUME_TTY=1 bash "$cf/setup.sh" < /dev/null
   || { echo FAIL no-linear-login-in-super; exit 1; }
 [ "$(grep -cF "mcp login linear" "$CLAUDE_FAKE_LOG")" = 2 ] \
   || { echo FAIL linear-login-count; exit 1; }
+[ -n "$(fake_mcp_names "$h3/.claude/.claude.json")" ] || { echo FAIL vanilla-store-empty; exit 1; }
+[ -n "$(fake_mcp_names "$h3/.claude-super/.claude.json")" ] || { echo FAIL super-store-empty; exit 1; }
+[ -z "$(fake_mcp_names "$h3/.claude.json")" ] || { echo FAIL default-store-not-empty; exit 1; }
 # without this the asserts above are vacuous: the fake claude's state is one per fixture HOME, so
 # `mcp get linear` answers "present" for super even if the server only landed in vanilla. The
 # per-profile manifests are real separate files, and they do tell the two apart.
