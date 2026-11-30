@@ -2,7 +2,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; cf="$(cd "$here/../.." && pwd)"
 source "$cf/skills/tools/lib/faketools.bash"; setup_fixture_home >/dev/null; h="$HOME"
-for m in common config deps settings skills plugins mcp claudemd kb profiles clean; do source "$cf/lib/$m.sh"; done
+for m in common config deps settings skills plugins mcp rules kb profiles clean; do source "$cf/lib/$m.sh"; done
 export CLAUDEFILES_CONFIG_DIR="$h/.config/claudefiles"; mkdir -p "$CLAUDEFILES_CONFIG_DIR" "$h/.local/bin" "$h/.claude-g/projects"
 printf '#!/usr/bin/env bash\n%s\nexec true\n' "$_WRAPPER_MARKER" > "$h/.local/bin/claude-g"
 printf '{}' > "$CLAUDEFILES_CONFIG_DIR/managed-mcp.g.json"; printf '{}' > "$CLAUDEFILES_CONFIG_DIR/managed-kb.g.json"

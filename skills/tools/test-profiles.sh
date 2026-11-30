@@ -2,7 +2,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; cf="$(cd "$here/../.." && pwd)"
 source "$cf/skills/tools/lib/faketools.bash"; setup_fixture_home >/dev/null; h="$HOME"
-for m in common config settings skills mcp claudemd plugins kb profiles; do source "$cf/lib/$m.sh"; done
+for m in common config settings skills mcp rules plugins kb profiles; do source "$cf/lib/$m.sh"; done
 mkdir -p "$h/.config/claudefiles"
 cat > "$h/.config/claudefiles/secrets.json" <<'EOF'
 { "flags":{"context7":false,"playwright":false,"azure_mcp":false,"ado":false,"dotnet_skills":false,"codex_review":false,"codex_plugin":false},"context7_api_key":"" }
@@ -50,7 +50,8 @@ provision_selected "$cf" vanilla
 [ "${#PROVISION_FAILED[@]}" -eq 0 ] || { echo FAIL vanilla-recipe-failed; exit 1; }
 python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert d["theme"]=="auto";assert "enabledPlugins" not in d;print("ok vanilla-recipe")' "$h/.claude/settings.json"
 [ -f "$h/.claude/skills/context7-mcp/SKILL.md" ] || { echo FAIL vanilla-skill; exit 1; }
-grep -q "claudefiles:personal" "$h/.claude/CLAUDE.md" || { echo FAIL vanilla-claudemd; exit 1; }
+[ "$(head -1 "$h/.claude/rules/personal.md")" = "<!-- claudefiles-managed: personal -->" ] || { echo FAIL vanilla-rule; exit 1; }
+[ ! -e "$h/.claude/rules/codex-review.md" ] || { echo FAIL vanilla-codex-rule; exit 1; }
 
 # P1a-FAILURE: recipe_super must return 1 (and provision_selected must record 'super' as
 # failed) when superpowers is NOT actually installed after plugins_apply — e.g. plugins_apply
@@ -74,9 +75,26 @@ chmod +x "$h/bin/claude"
 hash -r 2>/dev/null || true
 
 mkdir -p "$h/.claude-super"
-printf '# >>> claudefiles:vision >>>\nBefore superpowers:brainstorming, check docs/vision/\n# <<< claudefiles:vision <<<\n' > "$h/.claude-super/CLAUDE.md"
+printf '# >>> dotfiles:tldraw >>>\nT\n# <<< dotfiles:tldraw <<<\n\n# >>> claudefiles:vision >>>\nBefore superpowers:brainstorming, check docs/vision/\n# <<< claudefiles:vision <<<\n\n# >>> claudefiles:codex-review >>>\nC\n# <<< claudefiles:codex-review <<<\n' > "$h/.claude-super/CLAUDE.md"
 provision_selected "$cf" super
 printf '%s\n' "${PROVISION_FAILED[@]:-}" | grep -qx super || { echo FAIL p1a-failure-not-recorded; exit 1; }
-! grep -q "claudefiles:vision" "$h/.claude-super/CLAUDE.md" || { echo FAIL super-keeps-vision-block; exit 1; }
+[ "$(cat "$h/.claude-super/CLAUDE.md")" = "$(printf '# >>> dotfiles:tldraw >>>\nT\n# <<< dotfiles:tldraw <<<')" ] || { echo FAIL super-claudemd-strip; exit 1; }
+[ ! -e "$h/.claude-super/rules/codex-review.md" ] || { echo FAIL codex-rule-while-flag-off; exit 1; }
+[ ! -e "$h/.claude-super/rules/personal.md" ] || { echo FAIL super-personal-rule; exit 1; }
+
+printf '{ "flags":{"context7":false,"playwright":false,"azure_mcp":false,"ado":false,"dotnet_skills":false,"codex_review":true,"codex_plugin":false},"context7_api_key":"" }\n' > "$h/.config/claudefiles/secrets.json"
+provision_selected "$cf" super
+[ "$(head -1 "$h/.claude-super/rules/codex-review.md")" = "<!-- claudefiles-managed: codex-review -->" ] || { echo FAIL super-codex-rule; exit 1; }
+
+mkdir -p "$h/.claude/rules"
+printf 'mine\n' > "$h/.claude/rules/personal.md"
+printf '# >>> claudefiles:personal >>>\nP\n# <<< claudefiles:personal <<<\n' > "$h/.claude/CLAUDE.md"
+provision_selected "$cf" vanilla 2>/dev/null
+[ "$(cat "$h/.claude/rules/personal.md")" = mine ] || { echo FAIL foreign-personal-rule-touched; exit 1; }
+grep -q "claudefiles:personal" "$h/.claude/CLAUDE.md" || { echo FAIL block-stripped-under-foreign-rule; exit 1; }
+rm "$h/.claude/rules/personal.md"
+provision_selected "$cf" vanilla
+[ -f "$h/.claude/rules/personal.md" ] || { echo FAIL personal-rule-after-removal; exit 1; }
+[ ! -s "$h/.claude/CLAUDE.md" ] || ! grep -q "claudefiles:personal" "$h/.claude/CLAUDE.md" || { echo FAIL personal-block-kept; exit 1; }
 
 echo "PASS test-profiles"

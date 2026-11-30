@@ -4,7 +4,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; cf="$(cd "$here/../.." && pwd)"
 # root ignores file modes, which would silently defeat the fail-closed and chmod assertions below
 [ "$(id -u)" -eq 0 ] && { echo "SKIP test-clean (running as root)"; exit 0; }
 source "$cf/skills/tools/lib/faketools.bash"; setup_fixture_home >/dev/null; h="$HOME"
-for m in common config deps settings skills mcp claudemd plugins kb profiles clean; do source "$cf/lib/$m.sh"; done
+for m in common config deps settings skills mcp rules plugins kb profiles clean; do source "$cf/lib/$m.sh"; done
 export CLAUDEFILES_CONFIG_DIR="$h/.config/claudefiles"; mkdir -p "$CLAUDEFILES_CONFIG_DIR"
 export CLAUDEFILES_CLEAN_SKIP_NET=1
 
@@ -217,6 +217,14 @@ rm -f "$vd/rules/other.md"
 printf 'hand written\n' > "$vd/rules/kb.md"
 out="$(clean_verify vanilla "$cf" 2>&1)"
 printf '%s' "$out" | grep -qF "'rules/' is back" || { echo "FAIL unmarked-kb-md-not-reported"; exit 1; }
+rm -rf "$vd/rules"
+mkdir -p "$vd/rules"
+printf '<!-- claudefiles-managed: personal -->\ntext\n' > "$vd/rules/personal.md"
+out="$(clean_verify vanilla "$cf" 2>&1)"
+printf '%s' "$out" | grep -qF "'rules/' is back" && { echo "FAIL marked-personal-rule-reported"; exit 1; }
+printf 'mine\n' > "$vd/rules/codex-review.md"
+out="$(clean_verify vanilla "$cf" 2>&1)"
+printf '%s' "$out" | grep -qF "'rules/' is back" || { echo "FAIL unmarked-codex-rule-not-reported"; exit 1; }
 rm -rf "$vd/rules" "$(_kb_manifest vanilla)"
 
 # kb: the vault lives outside every profile dir, so the eraser must never reach it

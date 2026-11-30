@@ -25,9 +25,8 @@ recipe_vanilla() { # <repo_root>  (caller exports CLAUDEFILES_TARGET + CLAUDE_CO
   local root="$1" plugin_ok=true settings_ok=true
   plugin_apply vanilla "$root" || plugin_ok=false
   profile_settings vanilla "$root" "$plugin_ok" || settings_ok=false
+  profile_rules vanilla true
   skills_apply "$root" false false "$(config_flag kb)"
-  claudemd_apply false               # drop codex nudge if migrating off super
-  claudemd_personal_apply true
   kb_apply vanilla "$(config_flag kb)"
   if [ "$plugin_ok" = true ]; then mcp_migrate_legacy vanilla; fi
   if [ "$plugin_ok" != true ] || [ "$settings_ok" != true ]; then return 1; fi
@@ -40,10 +39,8 @@ recipe_super() { # <repo_root>
   plugins_apply "$dotnet" "$cpe" || warn "super: plugins_apply reported an error (continuing to verify)"
   plugin_apply super "$root" || plugin_ok=false
   profile_settings super "$root" "$plugin_ok" || settings_ok=false
+  profile_rules super true
   skills_apply "$root" "$dotnet" "$cr" "$(config_flag kb)"
-  claudemd_apply "$cr"
-  claudemd_personal_apply false      # keep super's CLAUDE.md as before (personal block is vanilla-only)
-  claudemd_vision_apply off
   kb_apply super "$(config_flag kb)"
   if [ "$plugin_ok" = true ]; then mcp_migrate_legacy super; fi
   # P1a: super counts as successful ONLY if its core plugin is actually installed. plugins_apply

@@ -2,7 +2,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; cf="$(cd "$here/../.." && pwd)"
 source "$cf/skills/tools/lib/faketools.bash"; setup_fixture_home >/dev/null; h="$HOME"
-for m in common config deps settings skills plugins mcp claudemd kb profiles clean; do source "$cf/lib/$m.sh"; done
+for m in common config deps settings skills plugins mcp rules kb profiles clean; do source "$cf/lib/$m.sh"; done
 export CLAUDEFILES_CONFIG_DIR="$h/.config/claudefiles"; mkdir -p "$CLAUDEFILES_CONFIG_DIR"
 reg() { ( if [ "$1" = unset ]; then unset CLAUDE_CONFIG_DIR; else export CLAUDE_CONFIG_DIR="$1"; fi; claude mcp add-json --scope user "$2" '{"type":"stdio","command":"x"}' ); }
 reg unset context7; reg "$h/.claude" context7; reg "$h/.claude" mine; reg "$h/.claude-super" context7; reg "$h/.claude-super" azure

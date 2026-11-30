@@ -35,7 +35,8 @@ python3 -c 'import json,sys;h=json.load(open(sys.argv[1]))["hooks"];assert set(h
 python3 -c 'import json,sys;assert "hooks" not in json.load(open(sys.argv[1]))' "$h/.claude-super/settings.json" || { echo FAIL super-settings-hooks; exit 1; }
 [ -e "$h/.claude/skills/dotnet-router" ] && { echo FAIL router-left; exit 1; }
 [ -f "$h/.claude/skills/context7-mcp/SKILL.md" ] || { echo FAIL vanilla-c7; exit 1; }
-grep -q "claudefiles:personal" "$h/.claude/CLAUDE.md" || { echo FAIL vanilla-personal; exit 1; }
+[ "$(head -1 "$h/.claude/rules/personal.md")" = "<!-- claudefiles-managed: personal -->" ] || { echo FAIL vanilla-personal; exit 1; }
+grep -qs "claudefiles:" "$h/.claude/CLAUDE.md" && { echo FAIL vanilla-claudemd-block; exit 1; }
 
 # super (~/.claude-super) is full + wired
 python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert d["enabledPlugins"]["superpowers@claude-plugins-official"] is True;assert d["model"]=="opus[1m]";print("ok super-full")' "$h/.claude-super/settings.json"
@@ -78,7 +79,7 @@ python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert "enabledPlugin
 
 [ -e "$h/.claude-g" ] && { echo FAIL g-dir-created; exit 1; }
 [ -e "$h/.local/bin/claude-g" ] && { echo FAIL g-wrapper-created; exit 1; }
-grep -q "claudefiles:vision" "$h/.claude-super/CLAUDE.md" && { echo FAIL super-vision-block; exit 1; }
+grep -qs "claudefiles:vision" "$h/.claude-super/CLAUDE.md" && { echo FAIL super-vision-block; exit 1; }
 
 # --- Linear: the login phase visits every selected profile, in that profile's dir ---
 setup_fixture_home >/dev/null; h3="$HOME"

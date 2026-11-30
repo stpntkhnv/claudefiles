@@ -50,7 +50,8 @@ CLAUDEFILES_ASSUME_TTY=0 bash "$cf/setup.sh" --non-interactive
 [ ! -e "$h/.config/claudefiles/managed-mcp.json" ] || { echo "FAIL legacy manifest kept"; exit 1; }
 cp "$h/.claude/settings.json" "$h/first.json"
 cp "$h/.claude-super/settings.json" "$h/first-super.json"
-cp "$h/.claude/CLAUDE.md" "$h/first-claudemd.md"
+cp "$h/.claude/CLAUDE.md" "$h/first-claudemd.md" 2>/dev/null || : > "$h/first-claudemd.md"
+cp -a "$h/.claude/rules" "$h/first-rules"
 cp "$h/.bashrc" "$h/first-bashrc"
 cp "$h/.profile" "$h/first-profile"
 cp -a "$h/.config/systemd/user" "$h/first-units"
@@ -69,7 +70,8 @@ git -C "$h/arbitrary/sources" remote add origin 'git@github.com:example/fresh-pr
 record="$(cd "$h/arbitrary/sources" && "$h/.local/bin/claudefiles-kb" resolve --vault "$h/kb")"
 python3 -c 'import json,sys;p=json.loads(sys.argv[1]);assert p["automatic"] and p["memory"].startswith("repositories/fresh-project-")' "$record"
 [ ! -e "$h/kb/repositories.json" ] || { echo "FAIL registration required for a new project"; exit 1; }
-cp "$h/.claude-super/CLAUDE.md" "$h/first-super-claudemd.md"
+cp "$h/.claude-super/CLAUDE.md" "$h/first-super-claudemd.md" 2>/dev/null || : > "$h/first-super-claudemd.md"
+cp -a "$h/.claude-super/rules" "$h/first-super-rules"
 cp -a "$h/.claude/skills/claudefiles" "$h/first-plugin"; cp -a "$h/.claude-super/skills/claudefiles" "$h/first-super-plugin"
 : > "$CLAUDE_FAKE_LOG"                       # capture only the SECOND run's claude calls
 : > "$PACLOG"                                # and only the SECOND run's pacman/sudo calls
@@ -83,8 +85,10 @@ diff -r "$h/first-super-plugin" "$h/.claude-super/skills/claudefiles" || { echo 
 for p in .claude .claude-super; do
   python3 -c 'import json,sys;assert "hooks" not in json.load(open(sys.argv[1]))' "$h/$p/settings.json" || { echo "FAIL $p settings carry hooks"; exit 1; }
 done
-diff "$h/first-claudemd.md" "$h/.claude/CLAUDE.md" || { echo "FAIL CLAUDE.md not idempotent"; exit 1; }
-diff "$h/first-super-claudemd.md" "$h/.claude-super/CLAUDE.md" || { echo "FAIL super CLAUDE.md not idempotent"; exit 1; }
+diff "$h/first-claudemd.md" <(cat "$h/.claude/CLAUDE.md" 2>/dev/null) || { echo "FAIL CLAUDE.md not idempotent"; exit 1; }
+diff "$h/first-super-claudemd.md" <(cat "$h/.claude-super/CLAUDE.md" 2>/dev/null) || { echo "FAIL super CLAUDE.md not idempotent"; exit 1; }
+diff -r "$h/first-rules" "$h/.claude/rules" || { echo "FAIL rules not idempotent"; exit 1; }
+diff -r "$h/first-super-rules" "$h/.claude-super/rules" || { echo "FAIL super rules not idempotent"; exit 1; }
 for p in .claude .claude-super; do
   python3 -c 'import json,sys;json.load(open(sys.argv[1]))["mcpServers"]' "$h/$p/skills/claudefiles/.mcp.json" || { echo "FAIL $p plugin has no mcp"; exit 1; }
 done
@@ -119,7 +123,9 @@ python3 -c 'import json,sys;json.load(open(sys.argv[1]))' "$h/.claude/settings.j
 [ -d "$h/.claude-g" ] || { echo "FAIL setup touched the old g dir"; exit 1; }
 [ -e "$h/.local/bin/claude-g" ] && { echo "FAIL g wrapper survived"; exit 1; }
 [ -e "$h/.config/claudefiles/managed-mcp.g.json" ] && { echo "FAIL g mcp manifest survived"; exit 1; }
-grep -q "claudefiles:vision" "$h/.claude-super/CLAUDE.md" && { echo "FAIL super carries a vision block"; exit 1; }
+grep -qs "claudefiles:vision" "$h/.claude-super/CLAUDE.md" && { echo "FAIL super carries a vision block"; exit 1; }
+[ -f "$h/.claude/rules/personal.md" ] || { echo "FAIL vanilla personal rule missing"; exit 1; }
+[ -f "$h/.claude-super/rules/codex-review.md" ] || { echo "FAIL super codex-review rule missing"; exit 1; }
 
 # --- clean install, end to end through the real setup.sh.
 # Plant exactly the junk a clean install exists to remove, then answer every question the way the
@@ -152,12 +158,12 @@ printf 'clean\ny\ny\ny\nn\ny\nn\nn\ny\n\nn\ny\n%s\nwork\nbox\ny\n\n\n\n' "$h/kb"
 [ -e "$h/.claude/rules/context7.md" ] && { echo "FAIL clean kept a foreign rule"; exit 1; }
 for f in "$h/.claude/rules"/*; do
   [ -e "$f" ] || [ -L "$f" ] || continue
-  case "$(basename "$f")" in kb.md|kb-index.md) ;; *) echo "FAIL clean kept $f"; exit 1 ;; esac
+  case "$(basename "$f")" in kb.md|kb-index.md|personal.md) ;; *) echo "FAIL clean kept $f"; exit 1 ;; esac
 done
 [ -e "$h/.claude/settings.json.bak.20260101-000000" ] && { echo "FAIL clean kept a settings backup"; exit 1; }
 python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert "junkKey" not in d,d' "$h/.claude/settings.json" \
   || { echo "FAIL clean kept an unknown settings key"; exit 1; }
-grep -q 'hand-written line' "$h/.claude/CLAUDE.md" && { echo "FAIL clean kept hand-written CLAUDE.md text"; exit 1; }
+grep -qs 'hand-written line' "$h/.claude/CLAUDE.md" && { echo "FAIL clean kept hand-written CLAUDE.md text"; exit 1; }
 [ "$(cat "$h/.claude/.credentials.json")" = CREDS ] || { echo "FAIL clean touched credentials"; exit 1; }
 [ "$(cat "$h/.claude/history.jsonl")" = HIST ] || { echo "FAIL clean touched history"; exit 1; }
 [ -d "$h/.claude/projects/keepme" ] || { echo "FAIL clean touched projects/"; exit 1; }
@@ -168,7 +174,8 @@ bdir="$(ls -d "$h/.config/claudefiles/clean-backups"/*/ | head -1)"
 [ -f "$bdir/global/secrets.json" ] || { echo "FAIL answers not in the clean backup"; exit 1; }
 # same answers as the seeded run -> the rebuilt config is byte-identical to the pre-clean one
 diff "$h/first.json" "$h/.claude/settings.json" || { echo "FAIL clean rebuild differs from a normal run"; exit 1; }
-diff "$h/first-claudemd.md" "$h/.claude/CLAUDE.md" || { echo "FAIL clean CLAUDE.md differs"; exit 1; }
+diff "$h/first-claudemd.md" <(cat "$h/.claude/CLAUDE.md" 2>/dev/null) || { echo "FAIL clean CLAUDE.md differs"; exit 1; }
+diff -r "$h/first-rules" "$h/.claude/rules" || { echo "FAIL clean rules differ"; exit 1; }
 # ...and a normal run right after a clean one is still a no-op
 cp "$h/.claude/settings.json" "$h/post-clean.json"
 CLAUDEFILES_ASSUME_TTY=0 bash "$cf/setup.sh" --non-interactive

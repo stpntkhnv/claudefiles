@@ -183,6 +183,23 @@ clean_profile() {   # <name> — phase B, inside provision_selected's subshell, 
   return 0
 }
 
+_clean_rules_ok() {
+  local rules="$1" name="$2" e base kb=false seen=0
+  [ -f "$(_kb_manifest "$name")" ] && kb=true
+  for e in "$rules"/* "$rules"/.[!.]*; do
+    [ -e "$e" ] || [ -L "$e" ] || continue
+    base="$(basename "$e")"; seen=1
+    case "$base" in
+      kb.md)       [ "$kb" = true ] && grep -qF "$_KB_RULE_MARKER" "$e" 2>/dev/null || return 1 ;;
+      kb-index.md) [ "$kb" = true ] && [ -L "$e" ] || return 1 ;;
+      personal.md|codex-review.md)
+        [ ! -L "$e" ] && [ -f "$e" ] && [ "$(head -n 1 "$e")" = "<!-- claudefiles-managed: ${base%.md} -->" ] || return 1 ;;
+      *) return 1 ;;
+    esac
+  done
+  [ "$seen" = 1 ] || [ "$kb" = true ]
+}
+
 clean_verify() {   # <name> <repo_root> — audit a cleaned profile. Always 0: Claude Code re-adds the
                    # official marketplace on its own at next start, so this reports, never gates.
   local name="$1" root="$2" d issues=0 s base p w listing
@@ -200,7 +217,7 @@ clean_verify() {   # <name> <repo_root> — audit a cleaned profile. Always 0: C
   #    is drift only when it holds something else, or when kb is not installed in this profile.
   for p in rules agents commands output-styles; do
     if [ -e "$d/$p" ]; then
-      if [ "$p" = rules ] && [ -f "$(_kb_manifest "$name")" ] && _kb_rules_only "$d/rules"; then continue; fi
+      if [ "$p" = rules ] && _clean_rules_ok "$d/rules" "$name"; then continue; fi
       warn "clean-verify $name: '$p/' is back"; issues=$((issues + 1))
     fi
   done
