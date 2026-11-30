@@ -66,18 +66,4 @@ claudemd_personal_apply() { # <enabled:true|false>
 
 _VISION_BEGIN="# >>> claudefiles:vision >>>"
 _VISION_END="# <<< claudefiles:vision <<<"
-_VISION_PRODUCER='This profile owns the VISION stage only. When a discussion settles, write the
-outcome to docs/vision/YYYY-MM-DD-<topic>.md: which features are needed, what was decided, what was
-dropped and why, how it should look and feel. Do NOT write a specification or an implementation
-plan — those belong to the superpowers profile (`claude-super`).'
-_VISION_CONSUMER='Before superpowers:brainstorming, check docs/vision/ for a vision document on the
-topic at hand. If one exists, read it and treat it as settled input: which features are needed, what
-was decided, what was dropped. Do not re-open those questions — turn the vision into a specification.'
-
-claudemd_vision_apply() { # <role:producer|consumer|off>
-  case "${1:-off}" in
-    producer) _claudemd_block_apply "$_VISION_BEGIN" "$_VISION_END" "$_VISION_PRODUCER" true ;;
-    consumer) _claudemd_block_apply "$_VISION_BEGIN" "$_VISION_END" "$_VISION_CONSUMER" true ;;
-    *)        _claudemd_block_apply "$_VISION_BEGIN" "$_VISION_END" "" false ;;
-  esac
-}
+claudemd_vision_apply() { _claudemd_block_apply "$_VISION_BEGIN" "$_VISION_END" "" false; }

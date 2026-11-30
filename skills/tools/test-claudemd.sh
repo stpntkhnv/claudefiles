@@ -91,38 +91,13 @@ grep -q "claudefiles:personal" "$hp/.claude/CLAUDE.md" && { echo FAIL personal-n
 grep -q "claudefiles:codex-review" "$hp/.claude/CLAUDE.md" || { echo FAIL codex-collateral; exit 1; }
 unset CLAUDEFILES_CLAUDE_MD
 
-# vision block: producer/consumer/off, coexisting with the other two blocks
+# vision block: only off remains, it strips an old block and leaves the other blocks alone
 setup_fixture_home >/dev/null; hv="$HOME"
 export CLAUDEFILES_CLAUDE_MD="$hv/.claude/CLAUDE.md"
 printf 'user notes\n' > "$CLAUDEFILES_CLAUDE_MD"
-
-claudemd_vision_apply producer
-chk "vision producer writes block"   grep -q "claudefiles:vision" "$CLAUDEFILES_CLAUDE_MD"
-chk "vision producer names docs/vision" grep -q "docs/vision/" "$CLAUDEFILES_CLAUDE_MD"
-chk "exactly one vision begin"       [ "$(grep -c '>>> claudefiles:vision >>>' "$CLAUDEFILES_CLAUDE_MD")" -eq 1 ]
-# both role texts carry the marker and "docs/vision/", so pin each role to its own wording
-chk "producer text tells the profile to WRITE" grep -q "owns the VISION stage" "$CLAUDEFILES_CLAUDE_MD"
-chk "producer text is not the consumer text" \
-  bash -c '! grep -q "turn the vision into a specification" "$CLAUDEFILES_CLAUDE_MD"'
-
-cp "$CLAUDEFILES_CLAUDE_MD" "$hv/vision-first.md"
-claudemd_vision_apply producer
-chk "vision producer idempotent"     cmp -s "$hv/vision-first.md" "$CLAUDEFILES_CLAUDE_MD"
-
-claudemd_vision_apply consumer
-chk "consumer replaces in place"     [ "$(grep -c '>>> claudefiles:vision >>>' "$CLAUDEFILES_CLAUDE_MD")" -eq 1 ]
-chk "consumer text differs"          bash -c '! cmp -s "$1" "$CLAUDEFILES_CLAUDE_MD"' _ "$hv/vision-first.md"
-chk "consumer text tells the profile to READ" \
-  grep -q "turn the vision into a specification" "$CLAUDEFILES_CLAUDE_MD"
-chk "consumer text is not the producer text" \
-  bash -c '! grep -q "owns the VISION stage" "$CLAUDEFILES_CLAUDE_MD"'
-
-# all three blocks coexist
 claudemd_apply true; claudemd_personal_apply true
-chk "three blocks coexist: vision"   grep -q "claudefiles:vision" "$CLAUDEFILES_CLAUDE_MD"
-chk "three blocks coexist: codex"    grep -q "claudefiles:codex-review" "$CLAUDEFILES_CLAUDE_MD"
-chk "three blocks coexist: personal" grep -q "claudefiles:personal" "$CLAUDEFILES_CLAUDE_MD"
-chk "user content still there"       grep -q "user notes" "$CLAUDEFILES_CLAUDE_MD"
+printf '\n# >>> claudefiles:vision >>>\nold vision text\n# <<< claudefiles:vision <<<\n' >> "$CLAUDEFILES_CLAUDE_MD"
+chk "old vision block seeded"        grep -q "claudefiles:vision" "$CLAUDEFILES_CLAUDE_MD"
 
 claudemd_vision_apply off
 chk "off removes vision"             bash -c '! grep -q "claudefiles:vision" "$CLAUDEFILES_CLAUDE_MD"'
@@ -135,24 +110,6 @@ setup_fixture_home >/dev/null; hv2="$HOME"
 export CLAUDEFILES_CLAUDE_MD="$hv2/.claude/CLAUDE.md"
 claudemd_vision_apply off
 chk "off on missing file -> no file" [ ! -e "$CLAUDEFILES_CLAUDE_MD" ]
-unset CLAUDEFILES_CLAUDE_MD
-
-# regression: recipe_g's exact sequence (codex off, personal on, vision producer) must be
-# idempotent over repeated runs, even with real user content ahead of the blocks. Each block is
-# preceded by a blank separator line that our own insert logic adds; stripping and re-appending a
-# block used to leave that separator behind as part of `base`, so it collided with the next
-# block's own separator into a growing run of blank lines instead of converging (lib/claudemd.sh's
-# awk used to trim only overall leading/trailing blanks, not the block-adjacent one).
-setup_fixture_home >/dev/null; hg="$HOME"
-export CLAUDEFILES_CLAUDE_MD="$hg/.claude/CLAUDE.md"
-printf 'my project notes\n\nsome more notes\n' > "$CLAUDEFILES_CLAUDE_MD"
-claudemd_apply false; claudemd_personal_apply true; claudemd_vision_apply producer
-cp "$CLAUDEFILES_CLAUDE_MD" "$hg/run1.md"
-claudemd_apply false; claudemd_personal_apply true; claudemd_vision_apply producer
-chk "recipe_g sequence idempotent (run1 == run2)" cmp -s "$hg/run1.md" "$CLAUDEFILES_CLAUDE_MD"
-cp "$CLAUDEFILES_CLAUDE_MD" "$hg/run2.md"
-claudemd_apply false; claudemd_personal_apply true; claudemd_vision_apply producer
-chk "recipe_g sequence idempotent (run2 == run3)" cmp -s "$hg/run2.md" "$CLAUDEFILES_CLAUDE_MD"
 unset CLAUDEFILES_CLAUDE_MD
 
 [ "$fails" -eq 0 ] && echo "PASS test-claudemd" || { echo "SOME test-claudemd CASES FAILED"; exit 1; }

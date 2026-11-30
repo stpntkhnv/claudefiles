@@ -64,8 +64,8 @@ _chromium_present() {  # honors the same playwright.chromium_path override as bu
   return 1
 }
 
-deps_apply() {   # <ctx7> <playwright> <azure> <ado> <dotnet> <codex> <gstack> — offer-install each needed dep; always 0
-  local ctx7="${1:-false}" pw="${2:-false}" azure="${3:-false}" ado="${4:-false}" dotnet="${5:-false}" codex="${6:-false}" gstack="${7:-false}"
+deps_apply() {   # <ctx7> <playwright> <azure> <ado> <dotnet> <codex> — offer-install each needed dep; always 0
+  local ctx7="${1:-false}" pw="${2:-false}" azure="${3:-false}" ado="${4:-false}" dotnet="${5:-false}" codex="${6:-false}"
   if [ "$ctx7" = true ] || [ "$pw" = true ] || [ "$azure" = true ] || [ "$ado" = true ]; then
     dep_require "MCP servers (npx-based)" node npx -- nodejs npm
   fi
@@ -78,9 +78,6 @@ deps_apply() {   # <ctx7> <playwright> <azure> <ado> <dotnet> <codex> <gstack> �
   if [ "$codex" = true ]; then
     dep_require "Codex CLI runtime (node/npx)" node npx -- nodejs npm
     _codex_ok || warn "codex CLI missing or < 0.142.5 — install/upgrade: npm install -g @openai/codex"
-  fi
-  if [ "$gstack" = true ]; then
-    dep_require "gstack installer (its setup exits without bun)" bun -- bun
   fi
   return 0     # explicit — a disabled feature must not make this non-zero under set -e (finding 1)
 }
@@ -102,41 +99,4 @@ _codex_authed() {   # exit 0 iff codex reports a logged-in session (local, fast;
 _claude_present() {   # consistent with claude_bin: true if `claude` is on PATH OR its fallback is exec
   command -v claude >/dev/null 2>&1 && return 0
   local cb; cb="$(claude_bin)"; [ -x "$cb" ]
-}
-
-_rdy() {   # <label> <fix> <check-cmd...> — one non-fatal readiness line
-  local label="$1" fix="$2"; shift 2
-  if "$@" >/dev/null 2>&1; then log "ready: $label OK"; else warn "ready: $label MISSING -> $fix"; fi
-  return 0
-}
-
-readiness_report() {   # <ctx7> <playwright> <azure> <ado> <dotnet> <codex> — non-fatal env summary; always 0
-  local ctx7="${1:-false}" pw="${2:-false}" azure="${3:-false}" ado="${4:-false}" dotnet="${5:-false}" codex="${6:-false}"
-  local cb; cb="$(claude_bin)"
-  _rdy "claude CLI" "provision via chezmoi (or install) before plugins install" _claude_present
-  if [ "$ctx7" = true ] || [ "$pw" = true ] || [ "$azure" = true ] || [ "$ado" = true ]; then
-    _rdy "MCP runtime (node+npx)" "sudo pacman -S nodejs npm" _have_node_npx
-  fi
-  if [ "$pw" = true ];     then _rdy "chromium (Playwright)" "sudo pacman -S chromium" _chromium_present; fi
-  if [ "$dotnet" = true ]; then _rdy "dotnet SDK" "sudo pacman -S dotnet-sdk" command -v dotnet; fi
-  if _claude_present; then
-    local listing; listing="$("$cb" plugin list 2>/dev/null || true)"
-    if _has_token "superpowers@claude-plugins-official" <<<"$listing"; then
-      log "ready: superpowers plugin OK"
-    else
-      warn "ready: superpowers plugin MISSING -> re-run ./setup.sh"
-    fi
-    if [ "$dotnet" = true ]; then
-      if _has_token "dotnet@dotnet-agent-skills" <<<"$listing"; then
-        log "ready: dotnet plugin OK"
-      else
-        warn "ready: dotnet plugin MISSING -> re-run ./setup.sh"
-      fi
-    fi
-  fi
-  if [ "$codex" = true ]; then
-    _rdy "codex CLI (>=0.142.5)" "npm install -g @openai/codex" _codex_ok
-    _rdy "codex auth"            "run: codex login"             _codex_authed
-  fi
-  return 0
 }

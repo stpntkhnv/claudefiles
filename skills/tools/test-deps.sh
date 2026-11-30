@@ -64,28 +64,11 @@ SCRIPT
 chmod +x "$BIN/codex"; }
 load() { source "$cf/lib/common.sh"; source "$cf/lib/config.sh"; source "$cf/lib/deps.sh"; }
 
-# _has_token: whole-token fixed match (collision-safe, no regex) — used by plugins + readiness
+# _has_token: whole-token fixed match (collision-safe, no regex) — used by plugins
 mk_sandbox; load
 chk "_has_token: whole token matches"       _has_token "b"  <<< "a b c"
 chk "_has_token: substring does NOT match"  not_token   "b"  <<< "abx bxc"
 chk "_has_token: empty stdin -> no match"   not_token   "b"  <<< ""
-
-# readiness_report: non-fatal contract (finding 1: missing `return 0`) + whole-token plugin detection
-mk_sandbox; fake_claude "superpowers@claude-plugins-official"
-load
-( set -e; readiness_report false false false false false ); rc=$?
-chk "readiness_report returns 0 under set -e" [ "$rc" -eq 0 ]
-
-out="$SB/readiness-ok.out"
-readiness_report false false false false false >"$out" 2>&1
-chk "whole-token listing -> superpowers plugin OK" grep -q "ready: superpowers plugin OK" "$out"
-
-mk_sandbox; fake_claude "superpowers@claude-plugins-official-x"   # substring only, not a whole-token match
-load
-out="$SB/readiness-missing.out"
-readiness_report false false false false false >"$out" 2>&1
-chk "substring-only listing -> superpowers plugin MISSING" grep -q "ready: superpowers plugin MISSING" "$out"
-chk "substring-only listing -> does NOT report OK"          nogrep_i "superpowers plugin OK" "$out"
 
 # A: everything present -> pacman never called
 mk_sandbox; fake_pacman; fake_sudo; present node; present npx; present chromium; present dotnet
@@ -148,67 +131,10 @@ load; export CLAUDEFILES_ASSUME_TTY=1
 deps_apply false false false false true <<< "y"
 chk "dotnet flag + dotnet absent -> installs dotnet-sdk" haspac "pacman -S --needed --noconfirm dotnet-sdk" "$PACLOG"
 
-# J: codex flag + codex absent -> readiness reports MISSING (non-fatal)
-mk_sandbox; fake_claude "superpowers@claude-plugins-official"
-load
-out="$SB/codex-missing.out"
-readiness_report false false false false false true >"$out" 2>&1
-chk "codex absent -> readiness MISSING" grep -q "ready: codex CLI .* MISSING" "$out"
-
-# K: codex present + new enough + logged in -> both readiness lines OK
-mk_sandbox; fake_claude "superpowers@claude-plugins-official"; fake_codex "0.142.5" "ok"
-load
-out="$SB/codex-ok.out"
-readiness_report false false false false false true >"$out" 2>&1
-chk "codex runnable+new -> CLI OK" grep -q "ready: codex CLI .* OK" "$out"
-chk "codex logged in -> auth OK"   grep -q "ready: codex auth OK" "$out"
-
-# K2: codex present but NOT logged in -> auth MISSING (login status exits 1)
-mk_sandbox; fake_claude "superpowers@claude-plugins-official"; fake_codex "0.142.5" "fail"
-load
-out="$SB/codex-noauth.out"
-readiness_report false false false false false true >"$out" 2>&1
-chk "codex not logged in -> auth MISSING" grep -q "ready: codex auth MISSING" "$out"
-
-# L: codex too old -> CLI MISSING (version floor enforced)
-mk_sandbox; fake_claude "superpowers@claude-plugins-official"; fake_codex "0.100.0" "ok"
-load
-out="$SB/codex-old.out"
-readiness_report false false false false false true >"$out" 2>&1
-chk "codex < floor -> CLI MISSING" grep -q "ready: codex CLI .* MISSING" "$out"
-
-# M: codex flag off -> no codex readiness lines
-mk_sandbox; fake_claude "superpowers@claude-plugins-official"
-load
-out="$SB/codex-off.out"
-readiness_report false false false false false false >"$out" 2>&1
-chk "codex flag off -> no codex line" bash -c '! grep -q "codex" "'"$out"'"'
-
-# N: gstack on -> bun is missing on the isolated PATH, so pacman is offered it
-mk_sandbox; fake_pacman; fake_sudo
-load; export CLAUDEFILES_ASSUME_TTY=1
-deps_apply false false false false false false true <<< "y"
-chk "gstack on -> pacman installs bun" haspac "pacman -S --needed --noconfirm bun" "$PACLOG"
-
-# O: gstack off -> bun never mentioned (log has real content from ctx7, so test has teeth)
-mk_sandbox; fake_pacman; fake_sudo
-load; export CLAUDEFILES_ASSUME_TTY=1
-deps_apply true false false false false false false <<< "y"
-chk "gstack off -> pacman called for other deps" bash -c '[ -s "'"$PACLOG"'" ]'
-chk "gstack off -> bun not offered" nogrep_i "bun" "$PACLOG"
-
-# P: bun already present -> nothing offered
-mk_sandbox; fake_pacman; fake_sudo; present bun
-load; export CLAUDEFILES_ASSUME_TTY=1
-deps_apply false false false false false false true <<< "y"
-chk "bun present -> pacman not called" isempty "$PACLOG"
-
-# Q: the seventh parameter keeps the non-fatal contract; the legacy 6-arg call still works
+# J: six-argument call keeps the non-fatal contract
 mk_sandbox; fake_pacman; fake_sudo
 load; export CLAUDEFILES_ASSUME_TTY=0
-( set -e; deps_apply false false false false false false true ); rc=$?
-chk "7-arg deps_apply returns 0 under set -e" [ "$rc" -eq 0 ]
 ( set -e; deps_apply false false false false false false ); rc=$?
-chk "6-arg legacy call still returns 0"       [ "$rc" -eq 0 ]
+chk "6-arg deps_apply returns 0 under set -e" [ "$rc" -eq 0 ]
 
 [ "$fails" -eq 0 ] && echo "PASS test-deps" || { echo "SOME test-deps CASES FAILED"; exit 1; }

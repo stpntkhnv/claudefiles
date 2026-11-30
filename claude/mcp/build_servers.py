@@ -28,7 +28,7 @@ def context7_cfg():
 
 servers = {}
 profile = sys.argv[2] if len(sys.argv) > 2 else "all"
-if profile in ("vanilla", "g"):          # vanilla and g always ship context7, regardless of flags
+if profile == "vanilla":          # vanilla always ships context7, regardless of flags
     servers["context7"] = context7_cfg()
     if on("linear"):
         servers["linear"] = LINEAR

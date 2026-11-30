@@ -46,9 +46,6 @@ d=json.load(sys.stdin)
 assert sorted(d)==["context7","linear"], d
 assert d["linear"]=={"type":"http","url":"https://mcp.linear.app/mcp"}, d["linear"]
 print("ok vanilla-linear")'
-python3 "$cf/claude/mcp/build_servers.py" "$(config_path)" g | python3 -c '
-import json,sys
-d=json.load(sys.stdin); assert sorted(d)==["context7","linear"], d; print("ok g-linear")'
 # super: every flag but linear is off -> exactly one server
 python3 "$cf/claude/mcp/build_servers.py" "$(config_path)" | python3 -c '
 import json,sys

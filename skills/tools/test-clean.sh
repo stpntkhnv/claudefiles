@@ -4,7 +4,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; cf="$(cd "$here/../.." && pwd)"
 # root ignores file modes, which would silently defeat the fail-closed and chmod assertions below
 [ "$(id -u)" -eq 0 ] && { echo "SKIP test-clean (running as root)"; exit 0; }
 source "$cf/skills/tools/lib/faketools.bash"; setup_fixture_home >/dev/null; h="$HOME"
-for m in common config deps settings skills mcp claudemd plugins gstack kb profiles clean; do source "$cf/lib/$m.sh"; done
+for m in common config deps settings skills mcp claudemd plugins kb profiles clean; do source "$cf/lib/$m.sh"; done
 export CLAUDEFILES_CONFIG_DIR="$h/.config/claudefiles"; mkdir -p "$CLAUDEFILES_CONFIG_DIR"
 export CLAUDEFILES_CLEAN_SKIP_NET=1
 
@@ -70,10 +70,10 @@ clean_backup_take "$CLAUDEFILES_CONFIG_DIR/nope.json" "global/nope.json" || { ec
 
 # --- clean_profile: the demolition itself
 d="$h/.claude"
-mkdir -p "$d/skills/ges-esp" "$d/skills/context7-mcp" "$d/skills/gstack/foo" \
+mkdir -p "$d/skills/ges-esp" "$d/skills/context7-mcp" "$d/skills/leftover/foo" \
          "$d/rules" "$d/agents" "$d/plugins/repos" "$d/projects/x" "$d/sessions"
 printf 'STRAY' > "$d/skills/ges-esp/SKILL.md"
-printf 'GSTACK' > "$d/skills/gstack/foo/SKILL.md"
+printf 'LEFT' > "$d/skills/leftover/foo/SKILL.md"
 printf '{"a":1}' > "$d/settings.json"
 printf 'LOCAL' > "$d/settings.local.json"
 printf 'BAK' > "$d/settings.json.bak.20260101-000000"
@@ -82,7 +82,6 @@ printf 'RULE' > "$d/rules/context7.md"
 printf 'PLUG' > "$d/plugins/config.json"
 printf 'CREDS' > "$d/.credentials.json"
 printf 'HIST' > "$d/history.jsonl"
-printf 'HEAD' > "$d/.gstack-setup-head"
 python3 -c 'import json,sys;json.dump({"mcpServers":{"context7":{},"stray":{}},"oauthAccount":{"e":"x"}},open(sys.argv[1],"w"))' "$d/.claude.json"
 # legacy ~/.claude.json: pre-CLAUDE_CONFIG_DIR layout, still carries mcpServers for the default profile
 python3 -c 'import json,sys;json.dump({"mcpServers":{"old":{}},"oauthAccount":{"e":"x"},"projects":{"p":1}},open(sys.argv[1],"w"))' "$h/.claude.json"
@@ -93,7 +92,7 @@ chmod 600 "$h/.claude.json"
   || { echo "FAIL clean_profile-vanilla-failed"; exit 1; }
 
 for gone in settings.json settings.local.json settings.json.bak.20260101-000000 CLAUDE.md \
-            skills plugins rules agents .gstack-setup-head; do
+            skills plugins rules agents; do
   [ -e "$d/$gone" ] && { echo "FAIL survived: $gone"; exit 1; }
 done
 for kept in .credentials.json history.jsonl projects/x sessions .claude.json; do
@@ -106,12 +105,11 @@ grep -qF 'mcp remove --scope user stray'    "$CLAUDE_FAKE_LOG" || { echo "FAIL m
 python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert "mcpServers" not in d,d;assert d["oauthAccount"]=={"e":"x"};assert d["projects"]=={"p":1}' "$h/.claude.json" \
   || { echo "FAIL legacy-surgery"; exit 1; }
 [ "$(stat -c %a "$h/.claude.json")" = 600 ] || { echo "FAIL legacy-mode-changed"; exit 1; }
-# backup: strays are recoverable, the multi-GB gstack clone is not copied
+# backup: strays are recoverable
 [ -f "$b/vanilla/skills/ges-esp/SKILL.md" ] || { echo "FAIL stray-not-backed-up"; exit 1; }
 [ -f "$b/vanilla/CLAUDE.md" ] || { echo "FAIL claudemd-not-backed-up"; exit 1; }
 [ -f "$b/vanilla/plugins/config.json" ] || { echo "FAIL plugins-not-backed-up"; exit 1; }
-# a gstack dir OUTSIDE profile g is drift nobody reclones, so it must be recoverable
-[ -f "$b/vanilla/skills/gstack/foo/SKILL.md" ] || { echo "FAIL gstack-outside-g-not-backed-up"; exit 1; }
+[ -f "$b/vanilla/skills/leftover/foo/SKILL.md" ] || { echo "FAIL leftover-skill-not-backed-up"; exit 1; }
 # the profile's own .claude.json is backed up BEFORE its MCP servers are purged: a hand-added
 # server's definition can carry env secrets, and `mcp remove` is as destructive as any rm here
 [ -f "$b/vanilla/claude.json" ] || { echo "FAIL profile-claude-json-not-backed-up"; exit 1; }
@@ -125,42 +123,6 @@ assert set((d.get("mcpServers") or {}).keys()) == {"context7","stray"}, d' "$b/v
 # an already-clean directory is not an error: absent files are the normal steady state
 ( export CLAUDEFILES_TARGET="$d" CLAUDE_CONFIG_DIR="$d"; clean_profile vanilla ) >/dev/null \
   || { echo "FAIL clean_profile-not-idempotent"; exit 1; }
-
-# profile g without bun: refuse and touch NOTHING — gstack_apply exits early without bun
-# (gstack.sh:53), so wiping the clone we cannot reinstall is the one unrecoverable move.
-gd="$h/.claude-g"; mkdir -p "$gd/skills/gstack"; printf 'HEAD' > "$gd/.gstack-setup-head"
-printf '{"b":2}' > "$gd/settings.json"
-_clean_have_bun() { return 1; }                 # shadows the real check, like test-profiles.sh does
-if ( export CLAUDEFILES_TARGET="$gd" CLAUDE_CONFIG_DIR="$gd"; clean_profile g ) >/dev/null 2>&1; then
-  echo "FAIL g-cleaned-without-bun"; exit 1; fi
-[ -d "$gd/skills/gstack" ] || { echo "FAIL g-clone-removed-without-bun"; exit 1; }
-[ -f "$gd/.gstack-setup-head" ] || { echo "FAIL g-marker-removed-without-bun"; exit 1; }
-[ -f "$gd/settings.json" ] || { echo "FAIL g-settings-removed-without-bun"; exit 1; }
-
-# profile g whose configured gstack repo does not resolve: same refusal. clean_preflight probes
-# github in general, which proves nothing about a pinned or self-hosted gstack, and the clone is
-# the one artifact deliberately left out of the backup.
-# bun is pinned PRESENT here on purpose: without the stub this case would pass on a host that
-# simply has no bun, refusing at the earlier gate and never exercising the repo check at all.
-_clean_have_bun() { return 0; }
-if ( export CLAUDEFILES_TARGET="$gd" CLAUDE_CONFIG_DIR="$gd" \
-            CLAUDEFILES_CLEAN_SKIP_NET=0 CLAUDEFILES_GSTACK_REPO="file://$h/no-such-repo.git"
-     clean_profile g ) >/dev/null 2>&1; then echo "FAIL g-cleaned-with-unreachable-gstack"; exit 1; fi
-[ -d "$gd/skills/gstack" ] || { echo "FAIL g-clone-removed-with-unreachable-gstack"; exit 1; }
-
-# profile g that CAN be rebuilt: the wipe proceeds, and the clone is the one thing kept out of the
-# backup. Without this case the "skip gstack only in g" half of the rule has no coverage at all —
-# both refusal cases above bail before the backup pass ever runs.
-gok="$h/.claude-gok"; mkdir -p "$gok/skills/gstack/foo" "$gok/skills/keepme"
-printf 'CLONE' > "$gok/skills/gstack/foo/SKILL.md"; printf 'KEEP' > "$gok/skills/keepme/SKILL.md"
-printf 'HEAD' > "$gok/.gstack-setup-head"; printf '{"g":1}' > "$gok/settings.json"
-( export CLAUDEFILES_TARGET="$gok" CLAUDE_CONFIG_DIR="$gok"; clean_profile g ) >/dev/null \
-  || { echo "FAIL g-clean-refused-despite-bun-and-repo"; exit 1; }
-[ -e "$gok/skills" ] && { echo "FAIL g skills/ survived the wipe"; exit 1; }
-[ -e "$gok/.gstack-setup-head" ] && { echo "FAIL g marker survived the wipe"; exit 1; }
-[ -f "$b/g/skills/keepme/SKILL.md" ] || { echo "FAIL g non-clone skill not backed up"; exit 1; }
-[ -e "$b/g/skills/gstack" ] && { echo "FAIL g clone copied into the backup"; exit 1; }
-unset -f _clean_have_bun
 
 # fail-closed for a PROFILE, not only for the global wipe: if a backup copy dies mid-way, the
 # profile must still be whole. Two passes (copy everything, then delete) are what guarantee it.
@@ -280,10 +242,11 @@ printf '%s' "$out" | grep -qF 'is NOT installed' && { echo "FAIL false-positive-
 
 # --- clean_warn_unselected: a profile left out of this run keeps its transcripts, so it is never
 # deleted — but staying dirty silently would be a lie about what "clean install" just did.
-mkdir -p "$h/.claude-g"
-out="$(clean_warn_unselected vanilla super 2>&1)" || { echo "FAIL warn-unselected-nonzero"; exit 1; }
-printf '%s' "$out" | grep -qF "$h/.claude-g" || { echo "FAIL unselected-profile-not-reported"; exit 1; }
+mkdir -p "$h/.claude-super"
+out="$(clean_warn_unselected vanilla 2>&1)" || { echo "FAIL warn-unselected-nonzero"; exit 1; }
+printf '%s' "$out" | grep -qF "$h/.claude-super" || { echo "FAIL unselected-profile-not-reported"; exit 1; }
+out="$(clean_warn_unselected vanilla super 2>&1)"
 printf '%s' "$out" | grep -qF "$h/.claude-super" && { echo "FAIL selected-profile-reported"; exit 1; }
-[ -d "$h/.claude-g" ] || { echo "FAIL unselected-profile-deleted"; exit 1; }
+[ -d "$h/.claude-super" ] || { echo "FAIL unselected-profile-deleted"; exit 1; }
 
 echo "PASS test-clean"

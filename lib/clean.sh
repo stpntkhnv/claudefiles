@@ -6,7 +6,7 @@
 # Per-profile config surfaces. A fixed denylist, deliberately NOT "remove everything unknown":
 # Claude Code keeps adding state dirs (sessions/, file-history/, tasks/), and an allowlist would
 # eventually eat credentials or transcripts. settings.json.bak* is a glob, handled separately.
-_CLEAN_PATHS=(settings.json settings.local.json CLAUDE.md skills plugins rules agents commands output-styles .gstack-setup-head)
+_CLEAN_PATHS=(settings.json settings.local.json CLAUDE.md skills plugins rules agents commands output-styles)
 
 # Manifests are mcp.sh's artifact, so their location comes from mcp.sh. _mcp_manifest takes one
 # profile name and cannot express "all of them, legacy included", which is what both the
@@ -18,7 +18,7 @@ _clean_paths_announce() {   # what the user is about to lose, and what they keep
   log "clean install will remove:"
   printf '  %s\n' "$(config_path)" "$(_clean_manifest_dir)/managed-mcp*.json"
   printf '  in every profile you select next: %s, settings.json.bak*, and every user-scope MCP server\n' "${_CLEAN_PATHS[*]}"
-  for p in vanilla super g; do
+  for p in vanilla super; do
     d="$(profile_dir "$p")"; [ -d "$d" ] && printf '  on disk now: %s\n' "$d"
   done
   printf '  kept: .credentials.json, .claude.json (minus mcpServers), projects/, history.jsonl, sessions/, caches\n'
@@ -95,24 +95,6 @@ clean_global() {   # phase A: the stored answers and the MCP manifests. Runs BEF
   log "clean: stored answers and MCP manifests wiped"
 }
 
-_clean_have_bun() { command -v bun >/dev/null 2>&1; }   # a seam: tests shadow this instead of PATH
-
-_clean_gstack_reachable() {   # the g clone is deliberately NOT backed up (1.5G), so refuse to delete
-                              # it unless the CONFIGURED repo answers. clean_preflight probes github
-                              # generally, which says nothing about a pinned or self-hosted gstack.
-  [ "${CLAUDEFILES_CLEAN_SKIP_NET:-0}" = 1 ] && return 0
-  local repo; repo="$(_gstack_repo)"
-  local ref; ref="$(_gstack_ref)"
-  if [ -n "$ref" ]; then
-    timeout 30 git ls-remote --exit-code "$repo" "$ref" >/dev/null 2>&1 && return 0
-    # a SHA pin resolves to no ref name, so it cannot be proven without cloning; settle for proving
-    # the repo itself answers, which is still strictly better than deleting blind.
-    timeout 30 git ls-remote "$repo" >/dev/null 2>&1 && return 0
-    return 1
-  fi
-  timeout 30 git ls-remote "$repo" HEAD >/dev/null 2>&1
-}
-
 _clean_mcp_names() {   # <claude_json> — whitespace-separated user-scope server names, "" if none
   [ -f "$1" ] || return 0
   python3 -c 'import json,sys
@@ -171,14 +153,11 @@ PY
   return 0
 }
 
-_clean_backup_skills() {   # <profile_dir> <name> — back up skills/, skipping the gstack clone ONLY
-                           # in profile g, where the recipe reclones it. A gstack dir anywhere else
-                           # is drift nobody promised to rebuild, so it gets backed up like the rest.
+_clean_backup_skills() {   # <profile_dir> <name> — back up skills/ entry by entry
   local d="$1" name="$2" s base
   for s in "$d"/skills/* "$d"/skills/.[!.]*; do
     [ -e "$s" ] || [ -L "$s" ] || continue
     base="$(basename "$s")"
-    [ "$base" = gstack ] && [ "$name" = g ] && continue
     clean_backup_take "$s" "$name/skills/$base"
   done
   return 0
@@ -189,12 +168,6 @@ clean_profile() {   # <name> — phase B, inside provision_selected's subshell, 
                     # a half-wiped, half-rebuilt profile is worse than an honest failure).
   local name="$1" d="${CLAUDEFILES_TARGET:-$HOME/.claude}" p f
   local -a doomed=()
-  if [ "$name" = g ]; then
-    _clean_have_bun \
-      || { warn "clean: profile g needs bun to reinstall gstack — refusing to wipe it (sudo pacman -S --needed bun)"; return 1; }
-    _clean_gstack_reachable \
-      || { warn "clean: gstack repo/revision does not resolve — refusing to wipe a clone that is not backed up"; return 1; }
-  fi
   for p in "${_CLEAN_PATHS[@]}"; do
     [ -e "$d/$p" ] || [ -L "$d/$p" ] || continue
     doomed+=("$d/$p")
@@ -224,14 +197,12 @@ clean_verify() {   # <name> <repo_root> — audit a cleaned profile. Always 0: C
                    # official marketplace on its own at next start, so this reports, never gates.
   local name="$1" root="$2" d issues=0 s base p w listing cb
   d="$(profile_dir "$name")"; cb="$(claude_bin)"
-  # 1. strays in skills/. Derived from the repo tree (and, for g, from what the clone published),
+  # 1. strays in skills/. Derived from the repo tree,
   #    NOT from a hardcoded list: that knowledge belongs to skills.sh, not to the eraser.
   for s in "$d"/skills/*/; do
     [ -d "$s" ] || continue
     base="$(basename "$s")"
-    [ "$base" = gstack ] && continue
     [ -d "$root/claude/skills/$base" ] && continue
-    [ -f "$d/skills/gstack/$base/SKILL.md" ] && continue
     warn "clean-verify $name: stray skill '$base'"; issues=$((issues + 1))
   done
   # 2. directories the repo never creates. rules/ is the exception: kb owns two files there, so it
@@ -310,7 +281,7 @@ clean_warn_unselected() {   # <selected...> — clean touches ONLY the profiles 
                             # leftover dir keeps its transcripts, so deleting it is not our call;
                             # saying nothing about it would misrepresent what the run just did.
   local p d
-  for p in vanilla super g; do
+  for p in vanilla super; do
     case " $* " in *" $p "*) continue ;; esac
     d="$(profile_dir "$p")"
     [ -d "$d" ] && warn "clean: $d was not selected — left untouched (still dirty)"

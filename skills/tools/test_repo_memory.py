@@ -246,7 +246,7 @@ class MemoryTests(unittest.TestCase):
         repo = self.repo('outside-main', self.https)
         env = dict(os.environ, HOME=str(home), PATH=os.pathsep.join([str(shimdir), str(bin_dir), os.environ['PATH']]))
         env.pop('CLAUDEFILES_CONFIG_DIR', None)
-        for profile in ('.claude', '.claude-super', '.claude-g'):
+        for profile in ('.claude', '.claude-super'):
             env['CLAUDE_CONFIG_DIR'] = str(home / profile)
             result = subprocess.check_output(['python3', str(runtime / 'repo_memory.py'), 'launch', '-p', 'hello'],
                                              cwd=repo, env=env, text=True)
