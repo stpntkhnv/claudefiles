@@ -34,7 +34,22 @@ mv "$h/.claude/.credentials.json" "$h/creds.bak"; expect "^WARN  super: .*creden
 mkdir -p "$h/elsewhere-rules"; printf 'x' > "$h/elsewhere-rules/keep.md"; mv "$h/.claude/rules" "$h/rules.bak"; ln -s "$h/elsewhere-rules" "$h/.claude/rules"
 bash "$cf/setup.sh" --doctor >/dev/null 2>&1; [ "$(ls "$h/elsewhere-rules")" = keep.md ] || { echo "FAIL doctor wrote through a symlinked rules dir"; exit 1; }
 rm "$h/.claude/rules"; mv "$h/rules.bak" "$h/.claude/rules"
+chmod 644 "$h/.claude/skills/claudefiles/.mcp.json"; expect "^WARN  vanilla: skills/claudefiles/.mcp.json has mode 644, not 600 -- rerun setup.sh"
+CLAUDEFILES_ASSUME_TTY=0 bash "$cf/setup.sh" --non-interactive >/dev/null 2>&1
+printf 'mine\n' > "$h/.claude/rules/personal.md"; expect "^WARN  vanilla: rules/personal.md is not claudefiles-managed -- rename it so setup can write the rule"
+rm "$h/.claude/rules/personal.md"; ln -s "$h/elsewhere-rules/keep.md" "$h/.claude/rules/personal.md"; expect "^WARN  vanilla: rules/personal.md is not claudefiles-managed"
+rm "$h/.claude/rules/personal.md"; CLAUDEFILES_ASSUME_TTY=0 bash "$cf/setup.sh" --non-interactive >/dev/null 2>&1
+mkdir -p "$h/.claude-super/rules"; printf 'mine\n' > "$h/.claude-super/rules/personal.md"
+doc; rc=$?; [ "$rc" -eq 0 ] && ! grep -q "rules/personal.md" "$h/doc.log" || { echo "FAIL disabled foreign rule reported"; cat "$h/doc.log"; exit 1; }
+rm "$h/.claude-super/rules/personal.md"
+printf 'x' > "$h/.claude-super/skills/claudefiles/hooks/.tmp-abc"; expect "^WARN  super: a rerun would change skills/claudefiles"
+CLAUDEFILES_ASSUME_TTY=0 bash "$cf/setup.sh" --non-interactive >/dev/null 2>&1
+[ ! -e "$h/.claude-super/skills/claudefiles/hooks/.tmp-abc" ] || { echo "FAIL stray temp file kept by a render"; exit 1; }
+doc || { echo "FAIL doctor still reports a difference after the render"; cat "$h/doc.log"; exit 1; }
 mv "$h/bin/claude" "$h/bin/claude-real"
 printf '#!/usr/bin/env bash\ncase "$*" in *"mcp list"*) exit 1 ;; esac\nexec "%s" "$@"\n' "$h/bin/claude-real" > "$h/bin/claude"; chmod +x "$h/bin/claude"; hash -r
 expect "^WARN  vanilla: claude mcp list failed"
+CLAUDE_FAKE_VERSION=2.1.300 expect "^WARN  cli: claude 2.1.300 is older than 2.1.329 -- claude update"
+printf '#!/usr/bin/env bash\nif [ "$1" = --version ]; then echo "2.1.329 (Claude Code)"; exit 124; fi\nexec "%s" "$@"\n' "$h/bin/claude-real" > "$h/bin/claude"; hash -r
+expect "^WARN  cli: could not read the claude version (2.1.329 (Claude Code)) -- check the claude install"
 echo "PASS test-doctor"

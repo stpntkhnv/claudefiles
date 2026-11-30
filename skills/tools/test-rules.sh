@@ -13,11 +13,15 @@ rules_apply personal true "new text"; grep -qx "new text" "$r/personal.md" || { 
 rules_apply personal false; [ ! -e "$r/personal.md" ] || { echo "FAIL disable"; exit 1; }
 rules_apply personal false || { echo "FAIL disable of an absent rule"; exit 1; }
 printf 'my own\n' > "$r/codex-review.md"
-rules_apply codex-review true "x" 2>/dev/null && { echo "FAIL foreign file accepted"; exit 1; }
-rules_apply codex-review false 2>/dev/null; [ "$(cat "$r/codex-review.md")" = "my own" ] || { echo "FAIL foreign file touched"; exit 1; }
+err="$(rules_apply codex-review true "x" 2>&1)" && { echo "FAIL foreign file accepted"; exit 1; }
+[ -n "$err" ] || { echo "FAIL no warning for a foreign file under an enabled rule"; exit 1; }
+err="$(rules_apply codex-review false 2>&1)" && { echo "FAIL foreign file under a disabled rule reported as done"; exit 1; }
+[ -z "$err" ] || { echo "FAIL warning for a foreign file under a disabled rule: $err"; exit 1; }
+[ "$(cat "$r/codex-review.md")" = "my own" ] || { echo "FAIL foreign file touched"; exit 1; }
 ln -s "$h/elsewhere" "$r/personal.md"
 rules_apply personal true "x" 2>/dev/null && { echo "FAIL symlink accepted"; exit 1; }
 [ ! -e "$h/elsewhere" ] || { echo "FAIL wrote through a symlink"; exit 1; }
+err="$(rules_apply personal false 2>&1)"; [ -z "$err" ] && [ -L "$r/personal.md" ] || { echo "FAIL disabled rule with a symlink: $err"; exit 1; }
 md="$h/CLAUDE.md"; export CLAUDEFILES_CLAUDE_MD="$md"
 printf '# >>> dotfiles:tldraw >>>\nT\n# <<< dotfiles:tldraw <<<\n\n# >>> claudefiles:codex-review >>>\nC\n# <<< claudefiles:codex-review <<<\n\n# >>> claudefiles:vision >>>\nV\n# <<< claudefiles:vision <<<\n' > "$md"
 claudemd_strip_legacy codex-review vision

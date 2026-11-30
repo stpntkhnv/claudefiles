@@ -108,6 +108,17 @@ def preflight(d, planned):
             raise Refused(path)
 
 
+def sweep(d, planned):
+    for sub in {""} | {os.path.dirname(rel) for rel, _, _ in planned}:
+        base = os.path.join(d, sub)
+        if os.path.islink(base) or not os.path.isdir(base):
+            continue
+        for name in os.listdir(base):
+            path = os.path.join(base, name)
+            if name.startswith(".tmp-") and not os.path.islink(path) and os.path.isfile(path):
+                os.unlink(path)
+
+
 def main():
     secrets, profile, root, d = sys.argv[1:5]
     try:
@@ -115,6 +126,7 @@ def main():
         preflight(d, planned)
         os.makedirs(d, exist_ok=True)
         os.chmod(d, 0o700)
+        sweep(d, planned)
         for rel, text, mode in planned:
             if os.path.dirname(rel):
                 subdir(d, os.path.dirname(rel))

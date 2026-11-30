@@ -40,6 +40,12 @@ printf '{"mcpServers": ' > "$h/.claude-super/.claude.json"
 printf '{"azure":{}}' > "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json"
 ( export CLAUDE_CONFIG_DIR="$h/.claude-super"; mcp_migrate_legacy super ) >/dev/null 2>&1
 [ -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json" ] || { echo "FAIL manifest deleted with an unreadable store"; exit 1; }
+for bad in '[]' 'null'; do
+  printf '%s' "$bad" > "$h/.claude-super/.claude.json"
+  printf '{"azure":{}}' > "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json"
+  ( export CLAUDE_CONFIG_DIR="$h/.claude-super"; mcp_migrate_legacy super ) >/dev/null 2>&1
+  [ -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json" ] || { echo "FAIL manifest deleted with a store holding $bad"; exit 1; }
+done
 cp "$h/store.bak" "$h/.claude-super/.claude.json"; rm -f "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json"
 python3 "$cf/lib/py/mcp_legacy.py" names "$h/store.bak" >/dev/null || { echo "FAIL names on an object"; exit 1; }
 python3 "$cf/lib/py/mcp_legacy.py" names "$h/nope.json" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL names on a missing file"; exit 1; }
@@ -56,6 +62,19 @@ printf '{"mcpServers":{"linear":{"type":"http","url":"https://mcp.linear.app/mcp
 CLAUDEFILES_ASSUME_TTY=1 mcp_linear_login vanilla >/dev/null 2>&1
 grep -q "mcp get plugin:claudefiles:linear" "$CLAUDE_FAKE_LOG" || { echo "FAIL linear status by old name"; exit 1; }
 grep -q "mcp login plugin:claudefiles:linear CLAUDE_CONFIG_DIR=" "$CLAUDE_FAKE_LOG" || { echo "FAIL linear login by old name"; exit 1; }
+cat > "$h/bin/claude-stdin" <<'EOF'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "mcp login") line=""; read -r line || true; echo "login-stdin=$line" >> "$CLAUDE_FAKE_LOG" ;;
+  "mcp get") line=""; read -r line || true; echo "get-stdin=$line" >> "$CLAUDE_FAKE_LOG" ;;
+esac
+exec "$REAL_FAKE" "$@"
+EOF
+chmod +x "$h/bin/claude-stdin"
+: > "$CLAUDE_FAKE_LOG"
+printf 'x\n' | ( export REAL_FAKE="$h/bin/claude"; claude_bin() { echo "$h/bin/claude-stdin"; }; CLAUDEFILES_ASSUME_TTY=1 mcp_linear_login vanilla ) >/dev/null 2>&1
+grep -qx "login-stdin=x" "$CLAUDE_FAKE_LOG" || { echo "FAIL linear login did not get the caller's stdin"; cat "$CLAUDE_FAKE_LOG"; exit 1; }
+grep -qx "get-stdin=" "$CLAUDE_FAKE_LOG" || { echo "FAIL linear status check read the caller's stdin"; cat "$CLAUDE_FAKE_LOG"; exit 1; }
 
 printf '%s' '{"flags":{"linear":false}}' > "$h/.config/claudefiles/secrets.json"
 : > "$CLAUDE_FAKE_LOG"

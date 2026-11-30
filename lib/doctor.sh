@@ -28,9 +28,13 @@ _doctor_repo() {
 }
 
 _doctor_cli() {
+  local v raw
   if [ ! -x "$(claude_bin)" ]; then _doc_warn "cli: claude not found -- install it"; return 0; fi
-  if claude_version_ok; then _doc_ok "cli: $(cli_run 30 --version 2>/dev/null | head -1)"
-  else _doc_warn "cli: claude is older than 2.1.329 -- claude update"; fi
+  if ! v="$(claude_version)"; then
+    raw="$(cli_run 30 --version 2>/dev/null | head -n 1)"
+    _doc_warn "cli: could not read the claude version${raw:+ ($raw)} -- check the claude install"
+  elif claude_version_at_floor "$v"; then _doc_ok "cli: claude $v"
+  else _doc_warn "cli: claude $v is older than 2.1.329 -- claude update"; fi
 }
 
 _doctor_dep() {
@@ -83,7 +87,7 @@ sys.exit(0 if load(sys.argv[1]) == load(sys.argv[2]) else 1)' "$d/settings.json"
 }
 
 _doctor_profile() {
-  local p="$1" root="$2" d w m
+  local p="$1" root="$2" d w m r mj mode
   d="$(profile_dir "$p")"
   if [ ! -d "$d" ]; then _doc_warn "$p: $d missing -- rerun setup.sh"; return 0; fi
   w="$HOME/.local/bin/claude-$p"
@@ -93,6 +97,16 @@ _doctor_profile() {
     else _doc_warn "$p: $d/.credentials.json does not resolve -- log in with plain claude, then rerun setup.sh"; fi
   fi
   _doctor_render "$p" "$root"
+  for r in personal codex-review; do
+    if [ "$(_rule_enabled "$p" "$r")" = true ] && _rule_foreign "$d/rules/$r.md" "$r"; then
+      _doc_warn "$p: rules/$r.md is not claudefiles-managed -- rename it so setup can write the rule"
+    fi
+  done
+  mj="$d/skills/claudefiles/.mcp.json"
+  if [ -f "$mj" ] && [ ! -L "$mj" ]; then
+    mode="$(stat -c %a "$mj")"
+    if [ "$mode" != 600 ]; then _doc_warn "$p: skills/claudefiles/.mcp.json has mode $mode, not 600 -- rerun setup.sh"; fi
+  fi
   for m in "$(_mcp_manifest "$p")" "$( [ "$p" = vanilla ] && _mcp_legacy )"; do
     if [ -n "$m" ] && [ -f "$m" ]; then _doc_warn "$p: legacy $(basename "$m") still present -- migration pending, rerun setup.sh"; fi
   done

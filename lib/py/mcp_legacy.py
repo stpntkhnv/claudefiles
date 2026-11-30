@@ -23,7 +23,9 @@ elif cmd == "present":
         data = {}
     except (OSError, ValueError):
         sys.exit(2)
-    servers = data.get("mcpServers") if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        sys.exit(2)
+    servers = data.get("mcpServers")
     if servers is None:
         servers = {}
     if not isinstance(servers, dict):

@@ -8,7 +8,9 @@ log "preflight"; require_cmd git; require_cmd python3
 if [ "${1:-}" = --doctor ]; then doctor_run "$ROOT"; exit $?; fi
 command -v claude >/dev/null 2>&1 || warn "claude not on PATH yet (install it, then re-run)"
 if ! claude_version_ok; then
-  die "claude $(cli_run 30 --version 2>/dev/null | head -1) is older than 2.1.329: update it (claude update), then rerun"
+  if _cv="$(claude_version)"; then die "claude $_cv is older than 2.1.329: update it (claude update), then rerun"; fi
+  _cv="$(cli_run 30 --version 2>/dev/null | head -n 1)" || true
+  die "could not read the claude version${_cv:+ ($_cv)}: check the claude install, then rerun"
 fi
 
 log "config"

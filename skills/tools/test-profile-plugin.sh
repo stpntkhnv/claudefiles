@@ -22,6 +22,13 @@ assert m["context7"]["args"][-2:] == ["--api-key", "K"], m["context7"]
 PY
 cp -a "$d" "$h/first"; python3 "$py" "$sec" super "$cf" "$d"
 diff -r "$h/first" "$d" >/dev/null || { echo "FAIL rerun changed bytes"; exit 1; }
+for s in . .claude-plugin hooks; do printf 'x' > "$d/$s/.tmp-abc"; done
+ln -s "$h/first/.mcp.json" "$d/hooks/.tmp-link"; mkdir "$d/hooks/.tmp-dir"
+python3 "$py" "$sec" super "$cf" "$d" || { echo "FAIL render with stray temp files"; exit 1; }
+for s in . .claude-plugin hooks; do [ ! -e "$d/$s/.tmp-abc" ] || { echo "FAIL stray $s/.tmp-abc kept"; exit 1; }; done
+[ -L "$d/hooks/.tmp-link" ] && [ -d "$d/hooks/.tmp-dir" ] || { echo "FAIL sweep removed a symlink or a directory"; exit 1; }
+rm "$d/hooks/.tmp-link"; rmdir "$d/hooks/.tmp-dir"
+diff -r "$h/first" "$d" >/dev/null || { echo "FAIL sweep changed rendered files"; exit 1; }
 v="$h/v/skills/claudefiles"; python3 "$py" "$sec" vanilla "$cf" "$v"
 python3 -c 'import json,sys;h=json.load(open(sys.argv[1]))["hooks"];assert "SessionStart" not in h and "Stop" in h' "$v/hooks/hooks.json" \
   || { echo "FAIL vanilla hooks"; exit 1; }

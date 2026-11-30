@@ -10,15 +10,25 @@ cli_run() {
   timeout --foreground "$secs" "$(claude_bin)" "$@" < /dev/null
 }
 
-claude_version_ok() {
-  local cb v
-  cb="$(claude_bin)"
-  [ -x "$cb" ] || return 0
-  v="$(cli_run 30 --version 2>/dev/null | awk 'NR==1{print $1}')"
+claude_version() {
+  local out v
+  out="$(cli_run 30 --version 2>/dev/null)" || return 1
+  v="$(printf '%s\n' "$out" | awk 'NR==1{print $1}')"
+  [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  printf '%s\n' "$v"
+}
+
+claude_version_at_floor() {
   python3 -c 'import sys
 def t(s): return tuple(int(x) for x in s.split("."))
-try: sys.exit(0 if t(sys.argv[1]) >= t("2.1.329") else 1)
-except ValueError: sys.exit(1)' "$v"
+sys.exit(0 if t(sys.argv[1]) >= t("2.1.329") else 1)' "$1"
+}
+
+claude_version_ok() {
+  local v
+  [ -x "$(claude_bin)" ] || return 0
+  v="$(claude_version)" || return 1
+  claude_version_at_floor "$v"
 }
 
 # _has_token <needle> — read whitespace-delimited tokens from stdin; exit 0 iff any token == needle.

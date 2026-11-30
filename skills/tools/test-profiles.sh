@@ -52,6 +52,8 @@ python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert d["theme"]=="a
 [ -f "$h/.claude/skills/context7-mcp/SKILL.md" ] || { echo FAIL vanilla-skill; exit 1; }
 [ "$(head -1 "$h/.claude/rules/personal.md")" = "<!-- claudefiles-managed: personal -->" ] || { echo FAIL vanilla-rule; exit 1; }
 [ ! -e "$h/.claude/rules/codex-review.md" ] || { echo FAIL vanilla-codex-rule; exit 1; }
+python3 -c 'import json,sys;assert "context7" in json.load(open(sys.argv[1]))["mcpServers"]' "$h/.claude/skills/claudefiles/.mcp.json" \
+  || { echo FAIL vanilla-context7-with-flag-off; exit 1; }
 
 # P1a-FAILURE: recipe_super must return 1 (and provision_selected must record 'super' as
 # failed) when superpowers is NOT actually installed after plugins_apply — e.g. plugins_apply
@@ -86,6 +88,25 @@ printf '{ "flags":{"context7":false,"playwright":false,"azure_mcp":false,"ado":f
 provision_selected "$cf" super
 [ "$(head -1 "$h/.claude-super/rules/codex-review.md")" = "<!-- claudefiles-managed: codex-review -->" ] || { echo FAIL super-codex-rule; exit 1; }
 
+cat > "$h/bin/claude" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$CLAUDE_FAKE_LOG"
+if [ "$1 $2" = "plugin list" ]; then echo superpowers@claude-plugins-official; exec seq 1 300000; fi
+exit 0
+EOF
+hash -r 2>/dev/null || true
+provision_selected "$cf" super
+printf '%s\n' "${PROVISION_FAILED[@]:-}" | grep -qx super && { echo FAIL p1a-check-broke-on-a-long-listing; exit 1; }
+cat > "$h/bin/claude" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$CLAUDE_FAKE_LOG"
+if [ "$1 $2" = "plugin list" ]; then echo superpowers@claude-plugins-official-fork; fi
+exit 0
+EOF
+hash -r 2>/dev/null || true
+provision_selected "$cf" super
+printf '%s\n' "${PROVISION_FAILED[@]:-}" | grep -qx super || { echo FAIL p1a-check-matched-a-near-miss; exit 1; }
+
 mkdir -p "$h/.claude/rules"
 printf 'mine\n' > "$h/.claude/rules/personal.md"
 printf '# >>> claudefiles:personal >>>\nP\n# <<< claudefiles:personal <<<\n' > "$h/.claude/CLAUDE.md"
@@ -96,5 +117,13 @@ rm "$h/.claude/rules/personal.md"
 provision_selected "$cf" vanilla
 [ -f "$h/.claude/rules/personal.md" ] || { echo FAIL personal-rule-after-removal; exit 1; }
 [ ! -s "$h/.claude/CLAUDE.md" ] || ! grep -q "claudefiles:personal" "$h/.claude/CLAUDE.md" || { echo FAIL personal-block-kept; exit 1; }
+
+printf '{ "flags":{"context7":false,"playwright":false,"azure_mcp":false,"ado":false,"dotnet_skills":false,"codex_review":false,"codex_plugin":false},"context7_api_key":"" }\n' > "$h/.config/claudefiles/secrets.json"
+rm -f "$h/.claude-super/rules/codex-review.md"; printf 'mine\n' > "$h/.claude-super/rules/codex-review.md"
+printf '# >>> claudefiles:codex-review >>>\nC\n# <<< claudefiles:codex-review <<<\n' > "$h/.claude-super/CLAUDE.md"
+err="$(provision_selected "$cf" super 2>&1 >/dev/null)"
+[ "$(cat "$h/.claude-super/rules/codex-review.md")" = mine ] || { echo FAIL disabled-foreign-rule-touched; exit 1; }
+! grep -q "claudefiles:codex-review" "$h/.claude-super/CLAUDE.md" || { echo FAIL block-kept-under-disabled-foreign-rule; exit 1; }
+! printf '%s' "$err" | grep -q "codex-review.md is not claudefiles-managed" || { echo FAIL warned-for-disabled-foreign-rule; exit 1; }
 
 echo "PASS test-profiles"

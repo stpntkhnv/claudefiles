@@ -10,11 +10,23 @@ cross-review, then triage its findings (superpowers:receiving-code-review) befor
 - at requesting-code-review, on the task diff.
 Advisory and single-shot: Codex informs, it does not gate. If codex is unauthenticated, report and skip.'
 
+_rule_foreign() {
+  [ -L "$1" ] || { [ -e "$1" ] && [ "$(head -n 1 "$1" 2>/dev/null)" != "<!-- claudefiles-managed: $2 -->" ]; }
+}
+
+_rule_enabled() {
+  case "$1:$2" in
+    vanilla:personal) echo true ;;
+    super:codex-review) config_flag codex_review ;;
+    *) echo false ;;
+  esac
+}
+
 rules_apply() {
   local name="$1" enabled="${2:-false}" text="${3:-}" dir f mark tmp
   dir="${CLAUDEFILES_TARGET:-$HOME/.claude}/rules"; f="$dir/$name.md"; mark="<!-- claudefiles-managed: $name -->"
-  if [ -L "$f" ] || { [ -e "$f" ] && [ "$(head -n 1 "$f" 2>/dev/null)" != "$mark" ]; }; then
-    warn "rules: $f is not claudefiles-managed; leaving it untouched"
+  if _rule_foreign "$f" "$name"; then
+    if [ "$enabled" = true ]; then warn "rules: $f is not claudefiles-managed; leaving it untouched"; fi
     return 1
   fi
   if [ "$enabled" != true ]; then
@@ -40,10 +52,10 @@ claudemd_strip_legacy() {
 profile_rules() {
   local p="$1" strip="${2:-false}" name enabled text rc
   for name in personal codex-review; do
-    enabled=false; text=""
-    case "$p:$name" in
-      vanilla:personal) enabled=true; text="$_RULE_PERSONAL" ;;
-      super:codex-review) enabled="$(config_flag codex_review)"; text="$_RULE_CODEX_REVIEW" ;;
+    enabled="$(_rule_enabled "$p" "$name")"
+    case "$name" in
+      personal) text="$_RULE_PERSONAL" ;;
+      codex-review) text="$_RULE_CODEX_REVIEW" ;;
     esac
     rc=0; rules_apply "$name" "$enabled" "$text" || rc=$?
     if [ "$strip" = true ] && { [ "$rc" -eq 0 ] || [ "$enabled" != true ]; }; then claudemd_strip_legacy "$name"; fi

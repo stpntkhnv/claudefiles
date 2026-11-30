@@ -75,7 +75,7 @@ mcp_linear_login() { # mcp_linear_login <profile>
     *"Needs authentication"*)
       if _has_tty; then
         log "linear ($profile): opening browser to authenticate"
-        cli_run 300 mcp login plugin:claudefiles:linear || warn "linear ($profile): login failed — $fix"
+        timeout --foreground "${CLAUDEFILES_CLI_TIMEOUT:-300}" "$cb" mcp login plugin:claudefiles:linear || warn "linear ($profile): login failed — $fix"
       else
         warn "linear ($profile): not authenticated — $fix"
       fi ;;

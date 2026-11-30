@@ -33,7 +33,7 @@ recipe_vanilla() { # <repo_root>  (caller exports CLAUDEFILES_TARGET + CLAUDE_CO
 }
 
 recipe_super() { # <repo_root>
-  local root="$1" dotnet cr cpe plugin_ok=true settings_ok=true
+  local root="$1" dotnet cr cpe plugin_ok=true settings_ok=true listing
   dotnet="$(config_flag dotnet_skills)"; cr="$(config_flag codex_review)"
   cpe=false; [ "$cr" = true ] && [ "$(config_flag codex_plugin)" = true ] && cpe=true
   plugins_apply "$dotnet" "$cpe" || warn "super: plugins_apply reported an error (continuing to verify)"
@@ -47,8 +47,9 @@ recipe_super() { # <repo_root>
   # swallows install errors internally, so verify against reality. CLAUDE_CONFIG_DIR is already
   # exported to the super dir by the caller, so this checks the right profile.
   if [ -x "$(claude_bin)" ]; then
-    cli_run 60 plugin list 2>/dev/null | grep -q 'superpowers@' \
-      || { warn "super: superpowers plugin missing after install — marking profile failed"; return 1; }
+    if ! listing="$(cli_run 60 plugin list 2>/dev/null)" || ! _has_token superpowers@claude-plugins-official <<<"$listing"; then
+      warn "super: superpowers plugin missing after install — marking profile failed"; return 1
+    fi
   else
     warn "super: claude not on PATH; cannot verify superpowers install"
   fi
