@@ -25,11 +25,14 @@ python3 - "$h/.claude/settings.json" <<'PY'
 import json,sys; d=json.load(open(sys.argv[1]))
 assert d["theme"]=="auto", d.get("theme")
 assert "enabledPlugins" not in d, "superpowers not stripped from vanilla"
-assert "SessionStart" not in d.get("hooks", {}), "stale hook survived in vanilla"
-assert set(d.get("hooks", {}).keys()) == {"Stop", "Notification"}, "vanilla hooks not applied"
+assert d["hooks"]["SessionStart"][0]["hooks"][0]["command"] == "/old/detect.sh", "foreign hook lost in vanilla"
+assert set(d["hooks"]) == {"SessionStart"}, "unexpected hooks in vanilla settings"
 assert "model" not in d and "effortLevel" not in d, "heavy defaults not reset"
 print("ok vanilla-clean")
 PY
+python3 -c 'import json,sys;h=json.load(open(sys.argv[1]))["hooks"];assert "SessionStart" not in h and set(h)=={"Stop","Notification"}' "$h/.claude/skills/claudefiles/hooks/hooks.json" || { echo FAIL vanilla-plugin-hooks; exit 1; }
+python3 -c 'import json,sys;h=json.load(open(sys.argv[1]))["hooks"];assert set(h)=={"SessionStart","Stop","Notification"}' "$h/.claude-super/skills/claudefiles/hooks/hooks.json" || { echo FAIL super-plugin-hooks; exit 1; }
+python3 -c 'import json,sys;assert "hooks" not in json.load(open(sys.argv[1]))' "$h/.claude-super/settings.json" || { echo FAIL super-settings-hooks; exit 1; }
 [ -e "$h/.claude/skills/dotnet-router" ] && { echo FAIL router-left; exit 1; }
 [ -f "$h/.claude/skills/context7-mcp/SKILL.md" ] || { echo FAIL vanilla-c7; exit 1; }
 grep -q "claudefiles:personal" "$h/.claude/CLAUDE.md" || { echo FAIL vanilla-personal; exit 1; }
@@ -129,4 +132,13 @@ CLAUDE_FAKE_NO_PLUGINS=1 CLAUDEFILES_ASSUME_TTY=1 bash "$cf/setup.sh" < /dev/nul
   && { echo FAIL expected-exit-1-on-failed-profile; exit 1; }
 grep -q "mcp login" "$CLAUDE_FAKE_LOG" && { echo FAIL linear-login-after-failed-profile; exit 1; }
 echo "ok linear-login-phase"
+setup_fixture_home >/dev/null; h4="$HOME"
+mkdir -p "$h4/.config/claudefiles"
+cat > "$h4/.config/claudefiles/secrets.json" <<'EOF'
+{ "flags":{"profile_super":false,"context7":false,"playwright":false,"azure_mcp":false,"ado":false,"dotnet_skills":false,"codex_review":false,"codex_plugin":false,"linear":false,"kb":false},
+  "context7_api_key":"", "ado":{"email":"","orgs":[],"pat":{}} }
+EOF
+mkdir -p "$h4/.claude"; printf '{' > "$h4/.claude/settings.json"
+if CLAUDEFILES_ASSUME_TTY=0 bash "$cf/setup.sh" --non-interactive >/dev/null 2>&1; then echo "FAIL corrupt settings did not fail setup"; exit 1; fi
+[ ! -e "$h4/.config/claudefiles/last-applied-head" ] || { echo "FAIL last-applied-head written after a failed profile"; exit 1; }
 echo "PASS test-multiprofile"

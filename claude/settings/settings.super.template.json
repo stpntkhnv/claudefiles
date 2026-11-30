@@ -17,16 +17,5 @@
   "extraKnownMarketplaces": {
     "dotnet-agent-skills": { "source": { "source": "github", "repo": "dotnet/skills" } },
     "openai-codex": { "source": { "source": "github", "repo": "openai/codex-plugin-cc" } }
-  },
-  "hooks": {
-    "SessionStart": [
-      { "hooks": [ { "type": "command", "command": "<HOOK_PATH>" } ] }
-    ],
-    "Stop": [
-      { "hooks": [ { "type": "command", "command": "paplay <SOUND_PATH> >/dev/null 2>&1", "async": true } ] }
-    ],
-    "Notification": [
-      { "hooks": [ { "type": "command", "command": "paplay <SOUND_PATH> >/dev/null 2>&1", "async": true } ] }
-    ]
   }
 }

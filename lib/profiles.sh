@@ -3,23 +3,44 @@ profile_dir() { # <name>
   case "$1" in vanilla) echo "$HOME/.claude" ;; *) echo "$HOME/.claude-$1" ;; esac
 }
 
+plugin_apply() { # <profile> <repo_root>
+  local p="$1" root="$2" dir="${CLAUDEFILES_TARGET:-$HOME/.claude}/skills/claudefiles"
+  if ! python3 "$root/lib/py/profile_plugin.py" "$(config_path)" "$p" "$root" "$dir"; then
+    warn "$p: generated plugin not written at $dir"
+    return 1
+  fi
+  log "plugin → $dir"
+}
+
+profile_settings() { # <profile> <repo_root> <strip_legacy_hooks>
+  local p="$1" root="$2" strip="$3" dotnet=false cpe=false
+  if [ "$p" = super ]; then
+    dotnet="$(config_flag dotnet_skills)"
+    if [ "$(config_flag codex_review)" = true ] && [ "$(config_flag codex_plugin)" = true ]; then cpe=true; fi
+  fi
+  settings_apply "$root/claude/settings/settings.$p.template.json" "$dotnet" "$cpe" "$strip"
+}
+
 recipe_vanilla() { # <repo_root>  (caller exports CLAUDEFILES_TARGET + CLAUDE_CONFIG_DIR)
-  local root="$1"
-  settings_apply "$root/claude/settings/settings.vanilla.template.json" false false
+  local root="$1" plugin_ok=true settings_ok=true
+  plugin_apply vanilla "$root" || plugin_ok=false
+  profile_settings vanilla "$root" "$plugin_ok" || settings_ok=false
   skills_apply "$root" false false "$(config_flag kb)"
   claudemd_apply false               # drop codex nudge if migrating off super
   claudemd_personal_apply true
   kb_apply vanilla "$(config_flag kb)"
   local servers; servers="$(python3 "$root/claude/mcp/build_servers.py" "$(config_path)" vanilla)"
   mcp_apply "$servers" "$(_mcp_manifest vanilla)" "$(_mcp_legacy)"
+  if [ "$plugin_ok" != true ] || [ "$settings_ok" != true ]; then return 1; fi
 }
 
 recipe_super() { # <repo_root>
-  local root="$1" dotnet cr cpe
+  local root="$1" dotnet cr cpe plugin_ok=true settings_ok=true
   dotnet="$(config_flag dotnet_skills)"; cr="$(config_flag codex_review)"
   cpe=false; [ "$cr" = true ] && [ "$(config_flag codex_plugin)" = true ] && cpe=true
   plugins_apply "$dotnet" "$cpe" || warn "super: plugins_apply reported an error (continuing to verify)"
-  settings_apply "$root/claude/settings/settings.super.template.json" "$dotnet" "$cpe"
+  plugin_apply super "$root" || plugin_ok=false
+  profile_settings super "$root" "$plugin_ok" || settings_ok=false
   skills_apply "$root" "$dotnet" "$cr" "$(config_flag kb)"
   claudemd_apply "$cr"
   claudemd_personal_apply false      # keep super's CLAUDE.md as before (personal block is vanilla-only)
@@ -36,6 +57,7 @@ recipe_super() { # <repo_root>
   else
     warn "super: claude not on PATH; cannot verify superpowers install"
   fi
+  if [ "$plugin_ok" != true ] || [ "$settings_ok" != true ]; then return 1; fi
 }
 
 ensure_credentials_symlink() { # <target_dir>

@@ -203,6 +203,7 @@ clean_verify() {   # <name> <repo_root> — audit a cleaned profile. Always 0: C
     [ -d "$s" ] || continue
     base="$(basename "$s")"
     [ -d "$root/claude/skills/$base" ] && continue
+    if [ "$base" = claudefiles ] && [ -f "$s/.claude-plugin/plugin.json" ]; then continue; fi
     warn "clean-verify $name: stray skill '$base'"; issues=$((issues + 1))
   done
   # 2. directories the repo never creates. rules/ is the exception: kb owns two files there, so it

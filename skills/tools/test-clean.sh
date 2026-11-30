@@ -162,6 +162,14 @@ out="$(clean_verify vanilla "$cf" 2>&1)"
 printf '%s' "$out" | grep -qF "stray skill 'ges-esp'" || { echo "FAIL stray-skill-not-reported"; exit 1; }
 rm -rf "$vd/skills/ges-esp"
 
+mkdir -p "$vd/skills/claudefiles/.claude-plugin"; printf '{"name":"claudefiles"}' > "$vd/skills/claudefiles/.claude-plugin/plugin.json"
+out="$(clean_verify vanilla "$cf" 2>&1)"
+printf '%s' "$out" | grep -qF "stray skill 'claudefiles'" && { echo "FAIL generated-plugin-flagged-as-stray"; exit 1; }
+rm -f "$vd/skills/claudefiles/.claude-plugin/plugin.json"
+out="$(clean_verify vanilla "$cf" 2>&1)"
+printf '%s' "$out" | grep -qF "stray skill 'claudefiles'" || { echo "FAIL claudefiles-without-manifest-not-reported"; exit 1; }
+rm -rf "$vd/skills/claudefiles"
+
 # a dir the repo never creates coming back
 mkdir -p "$vd/rules"
 out="$(clean_verify vanilla "$cf" 2>&1)"

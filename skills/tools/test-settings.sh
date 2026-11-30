@@ -17,10 +17,7 @@ assert d["myCustomKey"]=={"keep":"me"}, "unknown key not preserved"
 assert d["model"]=="opus[1m]" and d["theme"]=="auto" and d["tui"]=="fullscreen"
 assert d["editorMode"]=="vim", "super editorMode not applied"
 assert d["statusLine"]["command"]==f"{cf}/claude/statusline/statusline.sh super", "super statusline arg not rendered"
-cmd=d["hooks"]["SessionStart"][0]["hooks"][0]["command"]
-assert cmd==f"{cf}/claude/hooks/detect-dotnet.sh", f"hook not rendered: {cmd}"
-assert d["hooks"]["Stop"][0]["hooks"][0]["command"]==f"paplay {cf}/claude/sounds/ready.wav >/dev/null 2>&1", "super Stop sound not rendered"
-assert d["hooks"]["Notification"][0]["hooks"][0]["command"]==f"paplay {cf}/claude/sounds/ready.wav >/dev/null 2>&1", "super Notification sound not rendered"
+assert "hooks" not in d, "settings carry hooks"
 assert d["enabledPlugins"].get("dotnet@dotnet-agent-skills") is True
 assert d["enabledPlugins"].get("codex@openai-codex") is True
 print("ok super")
@@ -51,9 +48,7 @@ assert d["theme"]=="auto", "vanilla theme not applied"
 assert d["editorMode"]=="vim", "vanilla editorMode not applied"
 assert d["statusLine"]["command"]==f"{cf}/claude/statusline/statusline.sh vanilla", "vanilla statusline arg not rendered"
 assert "enabledPlugins" not in d, "super plugins not removed"
-assert "SessionStart" not in d["hooks"], "stale super SessionStart hook not removed"
-assert set(d["hooks"]) == {"Stop", "Notification"}, "vanilla notification hooks not applied"
-assert d["hooks"]["Stop"][0]["hooks"][0]["command"] == f"paplay {cf}/claude/sounds/ready.wav >/dev/null 2>&1", "sound path not rendered"
+assert d["hooks"]["SessionStart"][0]["hooks"][0]["command"] == "/old/detect.sh", "foreign hook lost"
 assert "model" not in d and "effortLevel" not in d, "heavy defaults not reset on migration"
 assert d["myCustomKey"]=={"keep":"me"}, "unknown key lost"
 print("ok migration")
@@ -75,5 +70,44 @@ PY
 alt="$h/.claude-super"; mkdir -p "$alt"
 CLAUDEFILES_TARGET="$alt" settings_apply "$SUPER" false false
 [ -f "$alt/settings.json" ] || { echo FAIL target-not-written; exit 1; }
+
+LEG_HOOK='/r/claude/hooks/detect-dotnet.sh'; LEG_SOUND='paplay /r/claude/sounds/ready.wav >/dev/null 2>&1'
+jm() { python3 "$cf/lib/py/jsonmerge.py" "$VANILLA" "$1" false false "${2:-false}"; }
+same() { python3 -c 'import json,sys;assert json.load(open(sys.argv[1]))["hooks"]==json.load(open(sys.argv[2]))["hooks"]' "$1" "$2"; }
+cat > "$h/legacy.json" <<EOF
+{ "hooks": {
+  "SessionStart": [ { "hooks": [ { "type": "command", "command": "$LEG_HOOK" } ] } ],
+  "Stop": [ { "hooks": [ { "type": "command", "command": "$LEG_SOUND", "async": true } ] },
+            { "matcher": "x", "hooks": [ { "type": "command", "command": "notify-send hi" } ] },
+            { "matcher": "m", "hooks": [ { "type": "command", "command": "$LEG_SOUND" }, { "type": "command", "command": "echo mine" } ] } ],
+  "Notification": [ { "hooks": [ { "type": "command", "command": "$LEG_SOUND", "async": true } ] } ] } }
+EOF
+cp "$h/legacy.json" "$h/strip.json"; jm "$h/strip.json" true
+python3 - "$h/strip.json" <<'PY'
+import json,sys; d=json.load(open(sys.argv[1]))["hooks"]
+assert set(d)=={"Stop"}, d
+assert len(d["Stop"])==2, d
+assert d["Stop"][0]=={"matcher":"x","hooks":[{"type":"command","command":"notify-send hi"}]}, d
+assert d["Stop"][1]=={"matcher":"m","hooks":[{"type":"command","command":"echo mine"}]}, d
+PY
+cat > "$h/last.json" <<EOF
+{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "$LEG_SOUND" } ] } ] }, "k": 1 }
+EOF
+jm "$h/last.json" true
+python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert "hooks" not in d and d["k"]==1,d' "$h/last.json" || { echo "FAIL emptied hooks key kept"; exit 1; }
+cat > "$h/lookalike.json" <<'EOF'
+{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "paplay /x/claude/sounds/ready.wav >/dev/null 2>&1; echo done" } ] } ] } }
+EOF
+cp "$h/lookalike.json" "$h/lookalike.before"; jm "$h/lookalike.json" true
+same "$h/lookalike.json" "$h/lookalike.before" || { echo "FAIL lookalike hook stripped"; exit 1; }
+cp "$h/legacy.json" "$h/keep.json"; jm "$h/keep.json" false
+same "$h/keep.json" "$h/legacy.json" || { echo "FAIL hooks changed without the flag"; exit 1; }
+cat > "$h/foreign.json" <<'EOF'
+{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "notify-send hi" } ] } ] } }
+EOF
+cp "$h/foreign.json" "$h/foreign.before"; jm "$h/foreign.json" true; jm "$h/foreign.json" true
+same "$h/foreign.json" "$h/foreign.before" || { echo "FAIL foreign hooks lost"; exit 1; }
+mkdir -p "$h/corrupt-dir"; printf '{' > "$h/corrupt-dir/settings.json"
+if CLAUDEFILES_TARGET="$h/corrupt-dir" settings_apply "$VANILLA" false false 2>/dev/null; then echo "FAIL corrupt settings not a failure"; exit 1; fi
 
 echo "PASS test-settings"
