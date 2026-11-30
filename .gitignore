@@ -11,3 +11,5 @@ skills/superpowers/
 # and break the deploy copy's `git pull --ff-only` refresh. SKILL.md stays tracked.
 /claude/skills/dotnet-router/INDEX.md
 /claude/skills/dotnet-router/CATALOG-*.md
+
+docs/superpowers/
