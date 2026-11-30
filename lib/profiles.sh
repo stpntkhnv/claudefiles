@@ -3,7 +3,7 @@ profile_dir() { # <name>
   case "$1" in vanilla) echo "$HOME/.claude" ;; *) echo "$HOME/.claude-$1" ;; esac
 }
 
-plugin_apply() { # <profile> <repo_root>
+plugin_apply() {
   local p="$1" root="$2" dir="${CLAUDEFILES_TARGET:-$HOME/.claude}/skills/claudefiles"
   if ! python3 "$root/lib/py/profile_plugin.py" "$(config_path)" "$p" "$root" "$dir"; then
     warn "$p: generated plugin not written at $dir"
@@ -12,7 +12,7 @@ plugin_apply() { # <profile> <repo_root>
   log "plugin → $dir"
 }
 
-profile_settings() { # <profile> <repo_root> <strip_legacy_hooks>
+profile_settings() {
   local p="$1" root="$2" strip="$3" dotnet=false cpe=false
   if [ "$p" = super ]; then
     dotnet="$(config_flag dotnet_skills)"

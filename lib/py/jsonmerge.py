@@ -16,13 +16,13 @@ REMOVABLE = {"enabledPlugins", "extraKnownMarketplaces"}
 RESET_IF_SUPER = {"model", "effortLevel"}
 SUPERPOWERS = "superpowers@claude-plugins-official"
 
-LEGACY_HOOKS = [re.compile(r"^\S+/claude/hooks/detect-dotnet\.sh$"),
-                re.compile(r"^paplay \S+/claude/sounds/ready\.wav >/dev/null 2>&1$")]
+LEGACY_HOOKS = [re.compile(r"\S+/claude/hooks/detect-dotnet\.sh"),
+                re.compile(r"paplay \S+/claude/sounds/ready\.wav >/dev/null 2>&1")]
 
 
 def legacy(entry):
     return isinstance(entry, dict) and isinstance(entry.get("command"), str) and \
-        any(p.match(entry["command"]) for p in LEGACY_HOOKS)
+        any(p.fullmatch(entry["command"]) for p in LEGACY_HOOKS)
 
 
 def strip_legacy_hooks(settings):

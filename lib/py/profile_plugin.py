@@ -25,7 +25,8 @@ def owned(d):
     if os.path.isfile(manifest):
         try:
             with open(manifest) as f:
-                return json.load(f).get("name") == NAME
+                data = json.load(f)
+            return isinstance(data, dict) and data.get("name") == NAME
         except (OSError, ValueError):
             return False
     return not os.listdir(d)

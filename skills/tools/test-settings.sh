@@ -100,6 +100,9 @@ cat > "$h/lookalike.json" <<'EOF'
 EOF
 cp "$h/lookalike.json" "$h/lookalike.before"; jm "$h/lookalike.json" true
 same "$h/lookalike.json" "$h/lookalike.before" || { echo "FAIL lookalike hook stripped"; exit 1; }
+printf '{ "hooks": { "SessionStart": [ { "hooks": [ { "type": "command", "command": "/x/claude/hooks/detect-dotnet.sh\\n" } ] } ] } }' > "$h/nl.json"
+cp "$h/nl.json" "$h/nl.before"; jm "$h/nl.json" true
+same "$h/nl.json" "$h/nl.before" || { echo "FAIL trailing-newline hook stripped"; exit 1; }
 cp "$h/legacy.json" "$h/keep.json"; jm "$h/keep.json" false
 same "$h/keep.json" "$h/legacy.json" || { echo "FAIL hooks changed without the flag"; exit 1; }
 cat > "$h/foreign.json" <<'EOF'

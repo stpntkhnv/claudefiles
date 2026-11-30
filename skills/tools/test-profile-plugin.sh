@@ -42,4 +42,7 @@ before="$(snap "$h/r")"; python3 "$py" "$sec" super "$cf" "$h/r/skills/claudefil
 mkdir -p "$h/sp ace"; cp -a "$cf/claude" "$h/sp ace/"; python3 "$py" "$sec" super "$h/sp ace" "$h/q/skills/claudefiles"
 python3 -c 'import json,shlex,sys;c=json.load(open(sys.argv[1]))["hooks"]["Stop"][0]["hooks"][0]["command"];assert shlex.split(c)[1]==sys.argv[2]+"/claude/sounds/ready.wav",c' \
   "$h/q/skills/claudefiles/hooks/hooks.json" "$h/sp ace" || { echo "FAIL path with a space not quoted"; exit 1; }
+mkdir -p "$h/j/skills/claudefiles/.claude-plugin"; printf '[]' > "$h/j/skills/claudefiles/.claude-plugin/plugin.json"
+before="$(snap "$h/j")"; python3 "$py" "$sec" super "$cf" "$h/j/skills/claudefiles" 2>/dev/null; [ $? -eq 3 ] || { echo "FAIL non-object plugin.json not refused"; exit 1; }
+[ "$(snap "$h/j")" = "$before" ] || { echo "FAIL non-object refusal changed files"; exit 1; }
 echo "PASS test-profile-plugin"
