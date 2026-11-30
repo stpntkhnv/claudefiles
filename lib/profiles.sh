@@ -29,8 +29,7 @@ recipe_vanilla() { # <repo_root>  (caller exports CLAUDEFILES_TARGET + CLAUDE_CO
   claudemd_apply false               # drop codex nudge if migrating off super
   claudemd_personal_apply true
   kb_apply vanilla "$(config_flag kb)"
-  local servers; servers="$(python3 "$root/claude/mcp/build_servers.py" "$(config_path)" vanilla)"
-  mcp_apply "$servers" "$(_mcp_manifest vanilla)" "$(_mcp_legacy)"
+  if [ "$plugin_ok" = true ]; then mcp_migrate_legacy vanilla; fi
   if [ "$plugin_ok" != true ] || [ "$settings_ok" != true ]; then return 1; fi
 }
 
@@ -46,8 +45,7 @@ recipe_super() { # <repo_root>
   claudemd_personal_apply false      # keep super's CLAUDE.md as before (personal block is vanilla-only)
   claudemd_vision_apply off
   kb_apply super "$(config_flag kb)"
-  local servers; servers="$(python3 "$root/claude/mcp/build_servers.py" "$(config_path)")"
-  mcp_apply "$servers" "$(_mcp_manifest super)"
+  if [ "$plugin_ok" = true ]; then mcp_migrate_legacy super; fi
   # P1a: super counts as successful ONLY if its core plugin is actually installed. plugins_apply
   # swallows install errors internally, so verify against reality. CLAUDE_CONFIG_DIR is already
   # exported to the super dir by the caller, so this checks the right profile.

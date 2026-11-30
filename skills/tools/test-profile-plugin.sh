@@ -15,12 +15,24 @@ assert h["SessionStart"][0]["hooks"][0]["command"] == f"{root}/claude/hooks/dete
 assert h["Stop"][0]["hooks"][0] == {"type": "command", "command": f"paplay {root}/claude/sounds/ready.wav >/dev/null 2>&1", "async": True}
 assert h["Notification"] == h["Stop"]
 assert stat.S_IMODE(os.stat(d).st_mode) == 0o700
+assert stat.S_IMODE(os.stat(f"{d}/.mcp.json").st_mode) == 0o600
+m = json.load(open(f"{d}/.mcp.json"))["mcpServers"]
+assert sorted(m) == ["azure", "context7", "linear"], m
+assert m["context7"]["args"][-2:] == ["--api-key", "K"], m["context7"]
 PY
 cp -a "$d" "$h/first"; python3 "$py" "$sec" super "$cf" "$d"
 diff -r "$h/first" "$d" >/dev/null || { echo "FAIL rerun changed bytes"; exit 1; }
 v="$h/v/skills/claudefiles"; python3 "$py" "$sec" vanilla "$cf" "$v"
 python3 -c 'import json,sys;h=json.load(open(sys.argv[1]))["hooks"];assert "SessionStart" not in h and "Stop" in h' "$v/hooks/hooks.json" \
   || { echo "FAIL vanilla hooks"; exit 1; }
+python3 -c 'import json,sys;m=json.load(open(sys.argv[1]))["mcpServers"];assert sorted(m)==["context7","linear"],m' "$v/.mcp.json" \
+  || { echo "FAIL vanilla mcp"; exit 1; }
+printf '{"flags":{"context7":true,"playwright":false,"azure_mcp":false,"ado":false,"linear":true},"context7_api_key":"K"}' > "$sec"
+python3 "$py" "$sec" super "$cf" "$d" || { echo "FAIL rerender"; exit 1; }
+python3 -c 'import json,sys;m=json.load(open(sys.argv[1]))["mcpServers"];assert sorted(m)==["context7","linear"],m' "$d/.mcp.json" \
+  || { echo "FAIL azure not dropped"; exit 1; }
+[ "$(stat -c %a "$d/.mcp.json")" = 600 ] || { echo "FAIL mcp mode after rerender"; exit 1; }
+printf '{"flags":{"context7":true,"playwright":false,"azure_mcp":true,"ado":false,"linear":true},"context7_api_key":"K"}' > "$sec"
 mkdir -p "$h/f/skills/claudefiles"; printf 'mine' > "$h/f/skills/claudefiles/SKILL.md"
 python3 "$py" "$sec" super "$cf" "$h/f/skills/claudefiles" 2>/dev/null; [ $? -eq 3 ] || { echo "FAIL foreign dir not refused"; exit 1; }
 [ ! -e "$h/f/skills/claudefiles/.claude-plugin" ] || { echo "FAIL wrote into a foreign dir"; exit 1; }

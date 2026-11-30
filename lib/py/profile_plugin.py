@@ -1,6 +1,7 @@
 import json
 import os
 import shlex
+import subprocess
 import sys
 import tempfile
 
@@ -79,11 +80,18 @@ def hooks(profile, root):
     return {"hooks": events}
 
 
+def servers(secrets, profile, root):
+    out = subprocess.run([sys.executable, os.path.join(root, "claude", "mcp", "build_servers.py"), secrets, profile],
+                         check=True, capture_output=True, text=True).stdout
+    return {"mcpServers": json.loads(out)}
+
+
 def files(secrets, profile, root):
     return [
         (os.path.join(".claude-plugin", "plugin.json"),
          dump({"name": NAME, "description": "Hooks and MCP servers written by claudefiles setup.sh"}), 0o644),
         (os.path.join("hooks", "hooks.json"), dump(hooks(profile, root)), 0o644),
+        (".mcp.json", dump(servers(secrets, profile, root)), 0o600),
     ]
 
 
@@ -111,7 +119,7 @@ def main():
             if os.path.dirname(rel):
                 subdir(d, os.path.dirname(rel))
             write(os.path.join(d, rel), text, mode)
-    except (Refused, OSError, ValueError) as e:
+    except (Refused, OSError, ValueError, subprocess.CalledProcessError) as e:
         sys.stderr.write(f"claudefiles plugin at {d} left untouched or unfinished: {e}\n")
         sys.exit(3)
 

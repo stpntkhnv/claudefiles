@@ -8,15 +8,10 @@
 # eventually eat credentials or transcripts. settings.json.bak* is a glob, handled separately.
 _CLEAN_PATHS=(settings.json settings.local.json CLAUDE.md skills plugins rules agents commands output-styles)
 
-# Manifests are mcp.sh's artifact, so their location comes from mcp.sh. _mcp_manifest takes one
-# profile name and cannot express "all of them, legacy included", which is what both the
-# announcement and the wipe need — derive the directory from the module instead of re-deriving it.
-_clean_manifest_dir() { dirname "$(_mcp_legacy)"; }
-
 _clean_paths_announce() {   # what the user is about to lose, and what they keep
   local p d
   log "clean install will remove:"
-  printf '  %s\n' "$(config_path)" "$(_clean_manifest_dir)/managed-mcp*.json"
+  printf '  %s\n' "$(config_path)"
   printf '  in every profile you select next: %s, settings.json.bak*, and every user-scope MCP server\n' "${_CLEAN_PATHS[*]}"
   for p in vanilla super; do
     d="$(profile_dir "$p")"; [ -d "$d" ] && printf '  on disk now: %s\n' "$d"
@@ -83,16 +78,11 @@ clean_backup_take() {   # <src> <rel_dest> — copy into the backup preserving m
   return 0
 }
 
-clean_global() {   # phase A: the stored answers and the MCP manifests. Runs BEFORE config_ensure_all,
+clean_global() {   # phase A: the stored answers. Runs BEFORE config_ensure_all,
                    # so the run re-asks everything instead of wiping answers it just collected.
-  local f mdir; mdir="$(_clean_manifest_dir)"
   clean_backup_take "$(config_path)" "global/secrets.json"
-  for f in "$mdir"/managed-mcp*.json; do
-    [ -e "$f" ] || continue
-    clean_backup_take "$f" "global/$(basename "$f")"
-  done
-  rm -f "$(config_path)" "$mdir"/managed-mcp*.json
-  log "clean: stored answers and MCP manifests wiped"
+  rm -f "$(config_path)"
+  log "clean: stored answers wiped"
 }
 
 _clean_mcp_names() {   # <claude_json> — whitespace-separated user-scope server names, "" if none
@@ -114,7 +104,7 @@ _clean_mcp_purge() {   # <name> <profile_dir> — drop EVERY user-scope server, 
   fi
   for n in $(_clean_mcp_names "$d/.claude.json"); do
     cli_run 30 mcp remove --scope user "$n" >/dev/null 2>&1 \
-      || warn "clean: could not remove MCP server '$n' (mcp_apply reconciles next)"
+      || warn "clean: could not remove MCP server '$n' (the setup run continues)"
   done
   # The legacy ~/.claude.json predates CLAUDE_CONFIG_DIR and still carries mcpServers for the
   # default profile; the CLI may write only to the profile dir, so drop that ONE key by hand and
@@ -214,17 +204,7 @@ clean_verify() {   # <name> <repo_root> — audit a cleaned profile. Always 0: C
       warn "clean-verify $name: '$p/' is back"; issues=$((issues + 1))
     fi
   done
-  # 3. live user-scope MCP set vs the manifest we just wrote
-  local manifest; manifest="$(_mcp_manifest "$name")"
-  if [ -f "$manifest" ] && [ -f "$d/.claude.json" ]; then
-    python3 -c 'import json,sys
-want=sorted(json.load(open(sys.argv[1])).keys())
-try: live=sorted((json.load(open(sys.argv[2])).get("mcpServers") or {}).keys())
-except Exception: live=[]
-sys.exit(0 if want==live else 1)' "$manifest" "$d/.claude.json" \
-      || { warn "clean-verify $name: user-scope MCP servers differ from $manifest"; issues=$((issues + 1)); }
-  fi
-  # 4. top-level keys of settings.json vs the profile's template. After a clean the file is written
+  # 3. top-level keys of settings.json vs the profile's template. After a clean the file is written
   #    from scratch, so anything extra means something re-added a key mid-run.
   local tmpl="$root/claude/settings/settings.$name.template.json"
   local kbm; kbm="$(_kb_manifest "$name")"

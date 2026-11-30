@@ -49,11 +49,10 @@ b="$CLAUDEFILES_CLEAN_BACKUP"
 [ "$(stat -c %a "$b")" = 700 ] || { echo "FAIL backup-dir-mode"; exit 1; }
 clean_global >/dev/null
 [ -e "$CLAUDEFILES_CONFIG_DIR/secrets.json" ] && { echo "FAIL secrets-survived"; exit 1; }
-[ -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.vanilla.json" ] && { echo "FAIL manifest-survived"; exit 1; }
-[ -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.json" ] && { echo "FAIL legacy-manifest-survived"; exit 1; }
+[ -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.vanilla.json" ] || { echo "FAIL manifest-deleted-by-clean"; exit 1; }
+[ -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.json" ] || { echo "FAIL legacy-manifest-deleted-by-clean"; exit 1; }
 [ -f "$b/global/secrets.json" ] || { echo "FAIL secrets-not-backed-up"; exit 1; }
 [ "$(stat -c %a "$b/global/secrets.json")" = 600 ] || { echo "FAIL backup-secrets-mode"; exit 1; }
-[ -f "$b/global/managed-mcp.vanilla.json" ] || { echo "FAIL manifest-not-backed-up"; exit 1; }
 
 # fail-closed: a backup that cannot be written must abort BEFORE anything is deleted.
 # The DESTINATION dir is what must be unwritable — chmod-ing the backup root would not do it,
@@ -149,8 +148,6 @@ vd="$h/.claude"; mkdir -p "$vd/skills/context7-mcp"
 # further down would then pass whether or not its mutation took effect.
 python3 -c 'import json,sys;json.dump(json.load(open(sys.argv[1])),open(sys.argv[2],"w"))' \
   "$cf/claude/settings/settings.vanilla.template.json" "$vd/settings.json"
-python3 -c 'import json,sys;json.dump({"context7":{}},open(sys.argv[1],"w"))' "$CLAUDEFILES_CONFIG_DIR/managed-mcp.vanilla.json"
-python3 -c 'import json,sys;json.dump({"mcpServers":{"context7":{}}},open(sys.argv[1],"w"))' "$vd/.claude.json"
 printf '{"flags":{"profile_super":true,"dotnet_skills":true,"codex_review":false,"codex_plugin":false}}' > "$CLAUDEFILES_CONFIG_DIR/secrets.json"
 
 # a repo-owned skill is not drift; a stray one is
@@ -175,15 +172,6 @@ mkdir -p "$vd/rules"
 out="$(clean_verify vanilla "$cf" 2>&1)"
 printf '%s' "$out" | grep -qF "'rules/' is back" || { echo "FAIL rules-not-reported"; exit 1; }
 rm -rf "$vd/rules"
-
-# live MCP set drifting from the manifest
-python3 -c 'import json,sys;json.dump({"mcpServers":{"context7":{},"extra":{}}},open(sys.argv[1],"w"))' "$vd/.claude.json"
-out="$(clean_verify vanilla "$cf" 2>&1)"
-printf '%s' "$out" | grep -qF 'MCP servers differ' || { echo "FAIL mcp-drift-not-reported"; exit 1; }
-python3 -c 'import json,sys;json.dump({"mcpServers":{"context7":{}}},open(sys.argv[1],"w"))' "$vd/.claude.json"
-# restored to match the manifest: an implementation that warned unconditionally must not pass here
-out="$(clean_verify vanilla "$cf" 2>&1)"
-printf '%s' "$out" | grep -qF 'MCP servers differ' && { echo "FAIL mcp-drift-false-positive"; exit 1; }
 
 # a key the template does not own surviving in settings.json. Both directions, or the assertion
 # proves nothing: silent on a template-shaped file, loud once one extra key appears.

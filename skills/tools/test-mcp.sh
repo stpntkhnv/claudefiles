@@ -1,92 +1,72 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; cf="$(cd "$here/../.." && pwd)"
 source "$cf/skills/tools/lib/faketools.bash"; setup_fixture_home >/dev/null; h="$HOME"
-source "$cf/lib/common.sh"; source "$cf/lib/config.sh"; source "$cf/lib/mcp.sh"
-mkdir -p "$h/.config/claudefiles"
-
-# build_servers vanilla mode = context7 only, even with super flags on
-cat > "$h/.config/claudefiles/secrets.json" <<'EOF'
-{ "flags":{"context7":false,"playwright":true,"azure_mcp":true,"ado":false},"context7_api_key":"" }
+for m in common config deps settings skills plugins mcp claudemd kb profiles clean; do source "$cf/lib/$m.sh"; done
+export CLAUDEFILES_CONFIG_DIR="$h/.config/claudefiles"; mkdir -p "$CLAUDEFILES_CONFIG_DIR"
+reg() { ( if [ "$1" = unset ]; then unset CLAUDE_CONFIG_DIR; else export CLAUDE_CONFIG_DIR="$1"; fi; claude mcp add-json --scope user "$2" '{"type":"stdio","command":"x"}' ); }
+reg unset context7; reg "$h/.claude" context7; reg "$h/.claude" mine; reg "$h/.claude-super" context7; reg "$h/.claude-super" azure
+printf '{"context7":{}}' > "$CLAUDEFILES_CONFIG_DIR/managed-mcp.vanilla.json"
+printf '{"context7":{}}' > "$CLAUDEFILES_CONFIG_DIR/managed-mcp.json"
+printf '{"context7":{},"azure":{}}' > "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json"
+( export CLAUDE_CONFIG_DIR="$h/.claude-super"; mcp_migrate_legacy super ) >/dev/null 2>&1
+[ -z "$(fake_mcp_names "$h/.claude-super/.claude.json")" ] || { echo "FAIL super servers left"; exit 1; }
+[ ! -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json" ] || { echo "FAIL super manifest kept"; exit 1; }
+[ "$(fake_mcp_names "$h/.claude/.claude.json")" = "$(printf 'context7\nmine')" ] || { echo "FAIL super touched vanilla"; exit 1; }
+[ "$(fake_mcp_names "$h/.claude.json")" = context7 ] || { echo "FAIL super touched ~/.claude.json"; exit 1; }
+( export CLAUDE_CONFIG_DIR="$h/.claude"; mcp_migrate_legacy vanilla ) >/dev/null 2>&1
+[ "$(fake_mcp_names "$h/.claude/.claude.json")" = mine ] || { echo "FAIL vanilla store wrong"; exit 1; }
+[ -z "$(fake_mcp_names "$h/.claude.json")" ] || { echo "FAIL ~/.claude.json not cleaned"; exit 1; }
+[ ! -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.vanilla.json" ] && [ ! -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.json" ] || { echo "FAIL vanilla manifests kept"; exit 1; }
+: > "$CLAUDE_FAKE_LOG"; ( export CLAUDE_CONFIG_DIR="$h/.claude"; mcp_migrate_legacy vanilla ) >/dev/null 2>&1
+[ -s "$CLAUDE_FAKE_LOG" ] && { echo "FAIL second run called the CLI"; exit 1; }
+printf 'not json' > "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json"
+( export CLAUDE_CONFIG_DIR="$h/.claude-super"; mcp_migrate_legacy super ) >/dev/null 2>&1
+[ -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json" ] || { echo "FAIL unreadable manifest deleted"; exit 1; }
+rm -f "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json"
+reg "$h/.claude-super" stuck; printf '{"stuck":{}}' > "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json"
+cat > "$h/bin/claude-wrap" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in *"mcp remove"*) exit 0 ;; esac
+exec "$REAL_FAKE" "$@"
 EOF
-van="$(python3 "$cf/claude/mcp/build_servers.py" "$(config_path)" vanilla)"
-echo "$van" | python3 -c 'import json,sys;d=json.load(sys.stdin);assert list(d)==["context7"],d;print("ok vanilla-servers")'
-
-# MIGRATION: legacy manifest lists super servers -> vanilla apply removes them, keeps context7
-printf '%s' '{"playwright":{"x":1},"azure":{"x":1},"context7":{"y":1}}' > "$h/.config/claudefiles/managed-mcp.json"
+chmod +x "$h/bin/claude-wrap"
+( export CLAUDE_CONFIG_DIR="$h/.claude-super" REAL_FAKE="$h/bin/claude"; claude_bin() { echo "$h/bin/claude-wrap"; }; mcp_migrate_legacy super ) >/dev/null 2>&1
+[ -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json" ] || { echo "FAIL manifest deleted while a name remained"; exit 1; }
+( export CLAUDE_CONFIG_DIR="$h/.claude-super"; mcp_migrate_legacy super ) >/dev/null 2>&1
+[ ! -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json" ] || { echo "FAIL manifest kept after a real removal"; exit 1; }
+cp "$h/.claude-super/.claude.json" "$h/store.bak"
+printf '{"mcpServers": ' > "$h/.claude-super/.claude.json"
+printf '{"azure":{}}' > "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json"
+( export CLAUDE_CONFIG_DIR="$h/.claude-super"; mcp_migrate_legacy super ) >/dev/null 2>&1
+[ -e "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json" ] || { echo "FAIL manifest deleted with an unreadable store"; exit 1; }
+cp "$h/store.bak" "$h/.claude-super/.claude.json"; rm -f "$CLAUDEFILES_CONFIG_DIR/managed-mcp.super.json"
+python3 "$cf/lib/py/mcp_legacy.py" names "$h/store.bak" >/dev/null || { echo "FAIL names on an object"; exit 1; }
+python3 "$cf/lib/py/mcp_legacy.py" names "$h/nope.json" 2>/dev/null; [ $? -eq 2 ] || { echo "FAIL names on a missing file"; exit 1; }
+printf '[]' > "$h/arr.json"; python3 "$cf/lib/py/mcp_legacy.py" names "$h/arr.json"; [ $? -eq 2 ] || { echo "FAIL names on an array"; exit 1; }
+[ -z "$(python3 "$cf/lib/py/mcp_legacy.py" present "$h/nope.json" a)" ] || { echo "FAIL present on a missing store"; exit 1; }
+printf '{"mcpServers":[]}' > "$h/bad.json"; python3 "$cf/lib/py/mcp_legacy.py" present "$h/bad.json" a; [ $? -eq 2 ] || { echo "FAIL present on a bad mcpServers"; exit 1; }
+printf '{"mcpServers":{"b":{},"a":{}}}' > "$h/two.json"
+[ "$(python3 "$cf/lib/py/mcp_legacy.py" present "$h/two.json" a x b)" = "$(printf 'a\nb')" ] || { echo "FAIL present order"; exit 1; }
+printf '{"flags":{"linear":true}}' > "$CLAUDEFILES_CONFIG_DIR/secrets.json"
+mkdir -p "$h/.claude/skills/claudefiles/.claude-plugin"
+printf '{"name":"claudefiles"}' > "$h/.claude/skills/claudefiles/.claude-plugin/plugin.json"
+printf '{"mcpServers":{"linear":{"type":"http","url":"https://mcp.linear.app/mcp"}}}' > "$h/.claude/skills/claudefiles/.mcp.json"
 : > "$CLAUDE_FAKE_LOG"
-mcp_apply "$van" "$(_mcp_manifest vanilla)" "$(_mcp_legacy)"
-grep -q "mcp remove --scope user playwright" "$CLAUDE_FAKE_LOG" || { echo FAIL no-remove-playwright; exit 1; }
-grep -q "mcp remove --scope user azure"      "$CLAUDE_FAKE_LOG" || { echo FAIL no-remove-azure; exit 1; }
-grep -q "mcp add-json --scope user context7" "$CLAUDE_FAKE_LOG" || { echo FAIL no-add-context7; exit 1; }
-[ -f "$(_mcp_manifest vanilla)" ] || { echo FAIL no-vanilla-manifest; exit 1; }
-[ -f "$h/.config/claudefiles/managed-mcp.json" ] && { echo FAIL legacy-not-consumed; exit 1; }
-[ "$(stat -c '%a' "$(_mcp_manifest vanilla)")" = "600" ] || { echo FAIL manifest-perms; exit 1; }
-
-# idempotent: same servers, same manifest -> no claude calls
-: > "$CLAUDE_FAKE_LOG"
-mcp_apply "$van" "$(_mcp_manifest vanilla)"
-grep -q "mcp " "$CLAUDE_FAKE_LOG" && { echo FAIL not-idempotent; exit 1; }
-
-# P1c: manifest already == desired BUT a legacy manifest still lingers (interrupted migration)
-# -> must NOT early-return; must still remove legacy super servers and consume legacy.
-printf '%s' '{"playwright":{"x":1},"context7":{"y":1}}' > "$h/.config/claudefiles/managed-mcp.json"
-: > "$CLAUDE_FAKE_LOG"
-mcp_apply "$van" "$(_mcp_manifest vanilla)" "$(_mcp_legacy)"
-grep -q "mcp remove --scope user playwright" "$CLAUDE_FAKE_LOG" || { echo FAIL legacy-not-swept-when-manifest-current; exit 1; }
-[ -f "$h/.config/claudefiles/managed-mcp.json" ] && { echo FAIL legacy-not-consumed-2; exit 1; }
-
-# --- linear: a remote HTTP server behind a flag, no secrets ---------------------
-cat > "$h/.config/claudefiles/secrets.json" <<'EOF'
-{ "flags":{"context7":false,"playwright":false,"azure_mcp":false,"ado":false,"linear":true},"context7_api_key":"" }
-EOF
-python3 "$cf/claude/mcp/build_servers.py" "$(config_path)" vanilla | python3 -c '
-import json,sys
-d=json.load(sys.stdin)
-assert sorted(d)==["context7","linear"], d
-assert d["linear"]=={"type":"http","url":"https://mcp.linear.app/mcp"}, d["linear"]
-print("ok vanilla-linear")'
-# super: every flag but linear is off -> exactly one server
-python3 "$cf/claude/mcp/build_servers.py" "$(config_path)" | python3 -c '
-import json,sys
-d=json.load(sys.stdin); assert list(d)==["linear"], d; print("ok super-linear")'
-# the context7 api key still reaches args after the refactor
-cat > "$h/.config/claudefiles/secrets.json" <<'EOF'
-{ "flags":{"context7":true,"playwright":false,"azure_mcp":false,"ado":false,"linear":false},"context7_api_key":"KEY1" }
-EOF
-python3 "$cf/claude/mcp/build_servers.py" "$(config_path)" | python3 -c '
-import json,sys
-d=json.load(sys.stdin)
-assert list(d)==["context7"], d
-assert d["context7"]["args"][-2:]==["--api-key","KEY1"], d["context7"]
-print("ok super-c7-key")'
-python3 "$cf/claude/mcp/build_servers.py" "$(config_path)" vanilla | python3 -c '
-import json,sys
-d=json.load(sys.stdin)
-assert list(d)==["context7"], d
-assert d["context7"]["args"][-2:]==["--api-key","KEY1"], d["context7"]
-print("ok vanilla-c7-key")'
-
-# --- mcp_linear_login: login exactly when the CLI said auth is needed -----------
-cb="$(claude_bin)"
-"$cb" mcp add-json --scope user linear '{"type":"http","url":"https://mcp.linear.app/mcp"}' >/dev/null
+CLAUDEFILES_ASSUME_TTY=1 mcp_linear_login vanilla >/dev/null 2>&1
+grep -q "mcp get plugin:claudefiles:linear" "$CLAUDE_FAKE_LOG" || { echo "FAIL linear status by old name"; exit 1; }
+grep -q "mcp login plugin:claudefiles:linear CLAUDE_CONFIG_DIR=" "$CLAUDE_FAKE_LOG" || { echo "FAIL linear login by old name"; exit 1; }
 
 printf '%s' '{"flags":{"linear":false}}' > "$h/.config/claudefiles/secrets.json"
 : > "$CLAUDE_FAKE_LOG"
 CLAUDEFILES_ASSUME_TTY=1 mcp_linear_login vanilla
 grep -q "mcp " "$CLAUDE_FAKE_LOG" && { echo FAIL login-touched-cli-with-flag-off; exit 1; }
-
 printf '%s' '{"flags":{"linear":true}}' > "$h/.config/claudefiles/secrets.json"
-: > "$CLAUDE_FAKE_LOG"
-CLAUDEFILES_ASSUME_TTY=1 mcp_linear_login vanilla
-grep -q "mcp login linear" "$CLAUDE_FAKE_LOG" || { echo FAIL no-login-when-needed; exit 1; }
 
 : > "$CLAUDE_FAKE_LOG"
 CLAUDE_FAKE_MCP_AUTH=ok CLAUDEFILES_ASSUME_TTY=1 mcp_linear_login vanilla
 grep -q "mcp login" "$CLAUDE_FAKE_LOG" && { echo FAIL login-when-already-authed; exit 1; }
 
-# unrecognised status (wording changed, server wedged): warn instead of silently treating it as
-# fine or logging in. Must run before the drift case below removes the server from the fake state.
 : > "$CLAUDE_FAKE_LOG"
 CLAUDE_FAKE_MCP_AUTH=unknown CLAUDEFILES_ASSUME_TTY=1 mcp_linear_login vanilla 2> "$h/linear-unknown.log"
 grep -q "mcp login" "$CLAUDE_FAKE_LOG" && { echo FAIL login-on-unknown-status; exit 1; }
@@ -95,25 +75,17 @@ grep -q "unexpected status" "$h/linear-unknown.log" || { echo FAIL no-warn-on-un
 : > "$CLAUDE_FAKE_LOG"
 CLAUDEFILES_ASSUME_TTY=0 mcp_linear_login vanilla 2> "$h/linear-notty.log"
 grep -q "mcp login" "$CLAUDE_FAKE_LOG" && { echo FAIL login-without-tty; exit 1; }
-grep -q "claude mcp login linear" "$h/linear-notty.log" || { echo FAIL no-manual-hint-without-tty; exit 1; }
+grep -q "claude mcp login plugin:claudefiles:linear" "$h/linear-notty.log" || { echo FAIL no-manual-hint-without-tty; exit 1; }
 
-# CLI unavailable: override the resolver in a subshell so PATH (and the real claude it might
-# expose) is never touched. flags.linear is already true from above, so the flag gate doesn't
-# short-circuit before this branch is reached.
 : > "$CLAUDE_FAKE_LOG"
 ( claude_bin() { echo "$h/no-such-claude"; }; mcp_linear_login vanilla ) 2> "$h/linear-nocli.log" \
   || { echo FAIL login-nonzero-without-cli; exit 1; }
 grep -q "claude not available" "$h/linear-nocli.log" || { echo FAIL no-warn-without-cli; exit 1; }
 [ -s "$CLAUDE_FAKE_LOG" ] && { echo FAIL cli-called-when-unavailable; exit 1; }
 
-# rc=124 (the status check itself timed out) must get its own message, not the generic drift
-# text: a slow/unreachable network is a different fault than a missing server, and diagnosing it
-# as "not in config" sends the user chasing a manifest that is fine. Stub `timeout` itself (not
-# `claude`) so this is deterministic and instant — no real waiting, no real network.
 tdir="$(mktemp -d)"
 cat > "$tdir/timeout" <<'EOF'
 #!/usr/bin/env bash
-# Always reports "timed out", regardless of args, to pin mcp_linear_login's rc=124 branch.
 exit 124
 EOF
 chmod +x "$tdir/timeout"
@@ -126,12 +98,7 @@ grep -q "mcp login" "$CLAUDE_FAKE_LOG" && { echo FAIL login-attempted-after-time
 rm -rf "$tdir"
 echo "ok linear-login-timeout-branch"
 
-# drift: manifest present, server gone from the config -> `mcp get` exits non-zero. Don't log in,
-# don't die, but don't stay quiet either: silence here would report success on a broken Linear.
-# Assert on the "not in this profile's config" text, which ONLY the rc-nonzero branch emits —
-# the catch-all unknown-status warn below also mentions $fix, so asserting on the shared
-# "claude mcp login linear" tail would pass even with the rc-nonzero branch deleted.
-"$cb" mcp remove --scope user linear >/dev/null 2>&1 || true
+rm -rf "$h/.claude/skills/claudefiles"
 : > "$CLAUDE_FAKE_LOG"
 CLAUDEFILES_ASSUME_TTY=1 mcp_linear_login vanilla 2> "$h/linear-missing.log" \
   || { echo FAIL login-nonzero-on-missing-server; exit 1; }
@@ -156,7 +123,7 @@ else
 # the terminal's foreground process group, instead of actually blocking on tty access.
 case "$1 $2" in
   "mcp get")
-    printf 'linear:\n  Status: ! Needs authentication\n'; exit 0 ;;
+    printf 'plugin:claudefiles:linear:\n  Status: ! Needs authentication\n'; exit 0 ;;
   "mcp login")
     pgid="$(ps -o pgid= -p $$ | tr -d ' ')"; tpgid="$(ps -o tpgid= -p $$ | tr -d ' ')"
     [ "$pgid" = "$tpgid" ] && echo FOREGROUND || echo BACKGROUND

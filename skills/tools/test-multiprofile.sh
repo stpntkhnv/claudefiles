@@ -45,7 +45,8 @@ python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert d["enabledPlug
 # (env non-leak is proven in-process by test-profiles.sh via provision_selected; a child
 #  `bash setup.sh` cannot leak exports back here regardless, so it is not re-asserted.)
 
-# legacy MCP manifest consumed
+python3 -c 'import json,sys;assert sorted(json.load(open(sys.argv[1]))["mcpServers"])==["context7"]' "$h/.claude/skills/claudefiles/.mcp.json" || { echo FAIL vanilla-mcp; exit 1; }
+python3 -c 'import json,sys;assert sorted(json.load(open(sys.argv[1]))["mcpServers"])==["context7"]' "$h/.claude-super/skills/claudefiles/.mcp.json" || { echo FAIL super-mcp; exit 1; }
 [ -f "$h/.config/claudefiles/managed-mcp.json" ] && { echo FAIL legacy-left; exit 1; }
 
 # second run: no diff in either settings.json, and user model in vanilla survives
@@ -53,7 +54,9 @@ python3 - "$h/.claude/settings.json" <<'PY'
 import json,sys; d=json.load(open(sys.argv[1])); d["model"]="sonnet"; json.dump(d, open(sys.argv[1],"w"), indent=2)
 PY
 cp "$h/.claude-super/settings.json" "$h/super-first.json"
+: > "$CLAUDE_FAKE_LOG"
 CLAUDEFILES_ASSUME_TTY=0 bash "$cf/setup.sh" --non-interactive
+grep -q "mcp add-json\|mcp remove" "$CLAUDE_FAKE_LOG" && { echo FAIL second-run-mcp-calls; exit 1; }
 diff "$h/super-first.json" "$h/.claude-super/settings.json" || { echo FAIL super-not-idempotent; exit 1; }
 python3 -c 'import json,sys;assert json.load(open(sys.argv[1]))["model"]=="sonnet","user model clobbered"' "$h/.claude/settings.json"
 
@@ -86,21 +89,18 @@ cat > "$h3/.config/claudefiles/secrets.json" <<'EOF'
   "context7_api_key":"", "ado":{"email":"","orgs":[],"pat":{}} }
 EOF
 CLAUDEFILES_ASSUME_TTY=1 bash "$cf/setup.sh" < /dev/null
-[ "$(grep -cxF "mcp login linear CLAUDE_CONFIG_DIR=$h3/.claude" "$CLAUDE_FAKE_LOG")" = 1 ] \
+[ "$(grep -cxF "mcp login plugin:claudefiles:linear CLAUDE_CONFIG_DIR=$h3/.claude" "$CLAUDE_FAKE_LOG")" = 1 ] \
   || { echo FAIL no-linear-login-in-vanilla; exit 1; }
-[ "$(grep -cxF "mcp login linear CLAUDE_CONFIG_DIR=$h3/.claude-super" "$CLAUDE_FAKE_LOG")" = 1 ] \
+[ "$(grep -cxF "mcp login plugin:claudefiles:linear CLAUDE_CONFIG_DIR=$h3/.claude-super" "$CLAUDE_FAKE_LOG")" = 1 ] \
   || { echo FAIL no-linear-login-in-super; exit 1; }
-[ "$(grep -cF "mcp login linear" "$CLAUDE_FAKE_LOG")" = 2 ] \
+[ "$(grep -cF "mcp login plugin:claudefiles:linear" "$CLAUDE_FAKE_LOG")" = 2 ] \
   || { echo FAIL linear-login-count; exit 1; }
-[ -n "$(fake_mcp_names "$h3/.claude/.claude.json")" ] || { echo FAIL vanilla-store-empty; exit 1; }
-[ -n "$(fake_mcp_names "$h3/.claude-super/.claude.json")" ] || { echo FAIL super-store-empty; exit 1; }
+[ -z "$(fake_mcp_names "$h3/.claude/.claude.json")" ] || { echo FAIL vanilla-store-not-empty; exit 1; }
+[ -z "$(fake_mcp_names "$h3/.claude-super/.claude.json")" ] || { echo FAIL super-store-not-empty; exit 1; }
 [ -z "$(fake_mcp_names "$h3/.claude.json")" ] || { echo FAIL default-store-not-empty; exit 1; }
-# without this the asserts above are vacuous: the fake claude's state is one per fixture HOME, so
-# `mcp get linear` answers "present" for super even if the server only landed in vanilla. The
-# per-profile manifests are real separate files, and they do tell the two apart.
-for m in vanilla super; do
-  python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert "linear" in d,(sys.argv[1],d)' \
-    "$h3/.config/claudefiles/managed-mcp.$m.json" || { echo "FAIL linear-missing-in-$m-manifest"; exit 1; }
+for d in .claude .claude-super; do
+  python3 -c 'import json,sys;d=json.load(open(sys.argv[1]))["mcpServers"];assert "linear" in d and "context7" in d,(sys.argv[1],d)' \
+    "$h3/$d/skills/claudefiles/.mcp.json" || { echo "FAIL linear-missing-in-$d-plugin"; exit 1; }
 done
 
 # already authenticated -> no login at all: the guard against "a browser on every run"
@@ -108,17 +108,15 @@ done
 CLAUDE_FAKE_MCP_AUTH=ok CLAUDEFILES_ASSUME_TTY=1 bash "$cf/setup.sh" < /dev/null
 grep -q "mcp login" "$CLAUDE_FAKE_LOG" && { echo FAIL linear-login-when-authed; exit 1; }
 
-# flag back to false -> the server is removed from every selected profile and no login happens.
-# This task is what made the vanilla branch in build_servers.py non-terminal, so removal is
-# proven end to end, not only by mcp_apply's unit tests.
+# flag back to false -> the server leaves every selected profile's plugin and no login happens.
 python3 "$cf/lib/py/config_io.py" setbool "$h3/.config/claudefiles/secrets.json" flags.linear false
 : > "$CLAUDE_FAKE_LOG"
 CLAUDEFILES_ASSUME_TTY=1 bash "$cf/setup.sh" < /dev/null
-grep -q "mcp remove --scope user linear" "$CLAUDE_FAKE_LOG" || { echo FAIL linear-not-removed; exit 1; }
 grep -q "mcp login" "$CLAUDE_FAKE_LOG" && { echo FAIL linear-login-after-disable; exit 1; }
-for m in vanilla super; do
-  python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));assert "linear" not in d,(sys.argv[1],d)' \
-    "$h3/.config/claudefiles/managed-mcp.$m.json" || { echo "FAIL linear-left-in-$m-manifest"; exit 1; }
+grep -q "mcp add-json\|mcp remove" "$CLAUDE_FAKE_LOG" && { echo FAIL mcp-registration-calls; exit 1; }
+for d in .claude .claude-super; do
+  python3 -c 'import json,sys;d=json.load(open(sys.argv[1]))["mcpServers"];assert "linear" not in d and "context7" in d,(sys.argv[1],d)' \
+    "$h3/$d/skills/claudefiles/.mcp.json" || { echo "FAIL linear-left-in-$d-plugin"; exit 1; }
 done
 python3 "$cf/lib/py/config_io.py" setbool "$h3/.config/claudefiles/secrets.json" flags.linear true
 

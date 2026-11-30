@@ -43,7 +43,11 @@ ln -s "$h/kb/machine/box/INDEX.md" "$h/system/.claude/rules/machine-index.md"
 mkdir -p "$h/.local/bin" "$h/.claude-g"
 printf '#!/usr/bin/env bash\n# claudefiles-managed-wrapper\nexec true\n' > "$h/.local/bin/claude-g"
 printf '{}' > "$h/.config/claudefiles/managed-mcp.g.json"
+printf '{"mcpServers":{"context7":{}}}' > "$h/.claude.json"
+printf '{"context7":{}}' > "$h/.config/claudefiles/managed-mcp.json"
 CLAUDEFILES_ASSUME_TTY=0 bash "$cf/setup.sh" --non-interactive
+[ -z "$(fake_mcp_names "$h/.claude.json")" ] || { echo "FAIL legacy registration kept"; exit 1; }
+[ ! -e "$h/.config/claudefiles/managed-mcp.json" ] || { echo "FAIL legacy manifest kept"; exit 1; }
 cp "$h/.claude/settings.json" "$h/first.json"
 cp "$h/.claude-super/settings.json" "$h/first-super.json"
 cp "$h/.claude/CLAUDE.md" "$h/first-claudemd.md"
@@ -67,7 +71,6 @@ python3 -c 'import json,sys;p=json.loads(sys.argv[1]);assert p["automatic"] and 
 [ ! -e "$h/kb/repositories.json" ] || { echo "FAIL registration required for a new project"; exit 1; }
 cp "$h/.claude-super/CLAUDE.md" "$h/first-super-claudemd.md"
 cp -a "$h/.claude/skills/claudefiles" "$h/first-plugin"; cp -a "$h/.claude-super/skills/claudefiles" "$h/first-super-plugin"
-manifest="$h/.config/claudefiles/managed-mcp.vanilla.json"; cp "$manifest" "$h/first-manifest.json"
 : > "$CLAUDE_FAKE_LOG"                       # capture only the SECOND run's claude calls
 : > "$PACLOG"                                # and only the SECOND run's pacman/sudo calls
 CLAUDEFILES_ASSUME_TTY=0 bash "$cf/setup.sh" --non-interactive
@@ -82,7 +85,10 @@ for p in .claude .claude-super; do
 done
 diff "$h/first-claudemd.md" "$h/.claude/CLAUDE.md" || { echo "FAIL CLAUDE.md not idempotent"; exit 1; }
 diff "$h/first-super-claudemd.md" "$h/.claude-super/CLAUDE.md" || { echo "FAIL super CLAUDE.md not idempotent"; exit 1; }
-diff "$h/first-manifest.json" "$manifest"       || { echo "FAIL manifest not idempotent"; exit 1; }
+for p in .claude .claude-super; do
+  python3 -c 'import json,sys;json.load(open(sys.argv[1]))["mcpServers"]' "$h/$p/skills/claudefiles/.mcp.json" || { echo "FAIL $p plugin has no mcp"; exit 1; }
+done
+ls "$h/.config/claudefiles"/managed-mcp*.json >/dev/null 2>&1 && { echo "FAIL manifests left"; exit 1; }
 diff -r "$h/first-units" "$h/.config/systemd/user" || { echo "FAIL review units not idempotent"; exit 1; }
 grep -q 'enable --now claudefiles-kb-snapshot.timer' "$h/.systemctl.log" || { echo "FAIL snapshot timer not enabled"; exit 1; }
 grep -q 'enable --now claudefiles-kb-review.timer' "$h/.systemctl.log" && { echo "FAIL review timer enabled before the first run"; exit 1; }
@@ -104,6 +110,7 @@ done
 # 2nd run must not re-install the plugin or re-add MCP (stateful fake reflects prior state, finding 7)
 grep -q "plugin install" "$CLAUDE_FAKE_LOG" && { echo "FAIL reinstalled plugin on 2nd run"; exit 1; }
 grep -q "mcp add-json"    "$CLAUDE_FAKE_LOG" && { echo "FAIL re-added MCP on 2nd run"; exit 1; }
+grep -q "mcp remove"      "$CLAUDE_FAKE_LOG" && { echo "FAIL removed MCP on 2nd run"; exit 1; }
 # no phase shelled out to pacman/sudo on the 2nd run (clean no-op; the missing-dep/no-TTY branch
 # itself — print manual, never install — is proven in test-deps.sh case D, not re-proven here)
 [ -s "$PACLOG" ] && { echo "FAIL deps phase invoked pacman/sudo in no-TTY"; cat "$PACLOG"; exit 1; }
