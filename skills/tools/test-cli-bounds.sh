@@ -4,7 +4,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; cf="$(cd "$here/../.." && pwd)"
 source "$cf/skills/tools/lib/faketools.bash"; setup_fixture_home >/dev/null; h="$HOME"
 export CLAUDEFILES_CONTAINER=0
 mkdir -p "$h/.config/claudefiles" "$h/main" "$h/system"
-printf '{"flags":{"profile_super":true,"context7":true,"playwright":false,"azure_mcp":false,"ado":false,"dotnet_skills":false,"codex_review":false,"linear":false,"kb":false},"context7_api_key":""}' \
+printf '{"flags":{"profile_super":true,"orchestration":false,"context7":true,"playwright":false,"azure_mcp":false,"ado":false,"dotnet_skills":false,"codex_review":false,"linear":false,"kb":false},"context7_api_key":""}' \
   > "$h/.config/claudefiles/secrets.json"
 start=$(date +%s)
 CLAUDE_FAKE_HANG=install CLAUDEFILES_CLI_TIMEOUT=2 CLAUDEFILES_ASSUME_TTY=0 bash "$cf/setup.sh" --non-interactive >"$h/out.log" 2>&1; rc=$?

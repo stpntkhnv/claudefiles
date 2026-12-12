@@ -2,7 +2,7 @@
 # Install the full ~/.claude config on this machine. Idempotent; the update path too.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for m in common config deps settings skills plugins mcp rules kb profiles clean doctor; do source "$ROOT/lib/$m.sh"; done
+for m in common config deps settings skills plugins mcp rules kb orch profiles clean doctor; do source "$ROOT/lib/$m.sh"; done
 
 log "preflight"; require_cmd git; require_cmd python3
 if [ "${1:-}" = --doctor ]; then doctor_run "$ROOT"; exit $?; fi
@@ -32,6 +32,7 @@ config_ensure_all() {   # ask ONCE for every flag/secret that gates a feature
     if [ "$(config_flag codex_review)" = true ]; then
       config_ensure_flag codex_plugin "Also install the Codex plugin for adversarial review? (y/N)"
     fi
+    config_ensure_flag orchestration "Enable autonomous orchestration (orchestrator and executor skills, the orch command)? (y/N)"
     config_ensure_flag playwright "Enable Playwright MCP? (y/N)"
     config_ensure_flag azure_mcp  "Enable Azure MCP? (y/N)"
     config_ensure_flag ado        "Enable Azure DevOps MCP? (y/N)"

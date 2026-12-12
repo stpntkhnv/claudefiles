@@ -127,6 +127,33 @@ _doctor_profile() {
   fi
 }
 
+_doctor_orch() {
+  local root="$1" rt="$HOME/.local/share/claudefiles-runtime" w="$HOME/.local/bin/orch" d s f
+  if [ "$(orch_enabled)" != true ]; then
+    if _orch_ours "$w"; then _doc_warn "orch: $w is installed but orchestration is off -- rerun setup.sh"; fi
+    for s in $_ORCH_SKILLS; do
+      if [ -f "$(profile_dir super)/skills/$s/.claudefiles" ]; then
+        _doc_warn "orch: skill $s is installed but orchestration is off -- rerun setup.sh"
+      fi
+    done
+    return 0
+  fi
+  if _orch_ours "$w"; then _doc_ok "orch: $w"; else _doc_warn "orch: $w missing or not ours -- rerun setup.sh"; fi
+  for f in "$root"/lib/py/orch*.py; do
+    cmp -s "$f" "$rt/$(basename "$f")" || _doc_warn "orch: $rt/$(basename "$f") differs from the repo -- rerun setup.sh"
+  done
+  cmp -s "$rt/orch-acceptance.md" "$root/claude/skills/executor/acceptance.md" \
+    || _doc_warn "orch: $rt/orch-acceptance.md differs from the repo -- rerun setup.sh"
+  d="$(profile_dir super)/skills"
+  for s in $_ORCH_SKILLS; do
+    if [ -f "$d/$s/.claudefiles" ] && diff -q -x .claudefiles "$d/$s" "$root/claude/skills/$s" >/dev/null 2>&1; then
+      _doc_ok "orch: skill $s"
+    else
+      _doc_warn "orch: skill $s in $d missing or differs from the repo -- rerun setup.sh"
+    fi
+  done
+}
+
 doctor_run() {
   set +e
   local root="$1" super=false p
@@ -136,6 +163,7 @@ doctor_run() {
   _doctor_cli
   _doctor_deps "$super"
   _doctor_launchers
+  _doctor_orch "$root"
   for p in vanilla super; do
     if [ "$p" = super ] && [ "$super" != true ]; then continue; fi
     _doctor_profile "$p" "$root"

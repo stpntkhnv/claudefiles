@@ -26,6 +26,7 @@ flowchart TD
     pluginpy["profile_plugin.py (плагин skills/claudefiles)"]
     doctor["doctor.sh (setup.sh --doctor, ничего не пишет)"]
     kb["kb.sh (+ kb_settings.py: записи settings; kb_workspace_unwire: снятие зонтичных симлинков; kb_reviewer_apply: таймеры ревизии)"]
+    orchm["orch.sh (обёртка orch, скиллы ролей)"]
   end
   subgraph cfg["Хранилище конфига"]
     config["config.sh"]
@@ -43,6 +44,7 @@ flowchart TD
   setup --> doctor
   prof --> settings & skills & plugins & mcp & rules & pluginpy
   prof --> kb
+  prof --> orchm
   prof --> cleanm
   settings --> jsonmerge
   kb --> config
@@ -72,6 +74,8 @@ flowchart LR
   kb --> rules[("rules/kb.md + rules/kb-index.md")]
   kb -->|kb_settings.py| setjson
   kb --> kbman[("managed-kb.<profile>.json")]
+  orchm["orch.sh"] --> orchwrap[("~/.local/bin/orch, runtime/orch-acceptance.md")]
+  orchm --> orchskills[("super: skills/orchestrator, skills/executor")]
 ```
 
 `kb --> setjson` идёт мимо `settings.sh` намеренно: `jsonmerge.py` заменяет управляемый ключ целиком, а под `env` и `permissions` живут записи пользователя, поэтому kb владеет своими записями через манифест, как `mcp.sh` владеет серверами.

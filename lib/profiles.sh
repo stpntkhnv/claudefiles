@@ -27,6 +27,7 @@ recipe_vanilla() { # <repo_root>  (caller exports CLAUDEFILES_TARGET + CLAUDE_CO
   profile_settings vanilla "$root" "$plugin_ok" || settings_ok=false
   profile_rules vanilla true
   skills_apply "$root" false false "$(config_flag kb)"
+  orch_skills_apply "$root" false
   kb_apply vanilla "$(config_flag kb)"
   if [ "$plugin_ok" = true ]; then mcp_migrate_legacy vanilla; fi
   if [ "$plugin_ok" != true ] || [ "$settings_ok" != true ]; then return 1; fi
@@ -41,6 +42,7 @@ recipe_super() { # <repo_root>
   profile_settings super "$root" "$plugin_ok" || settings_ok=false
   profile_rules super true
   skills_apply "$root" "$dotnet" "$cr" "$(config_flag kb)"
+  orch_skills_apply "$root" "$(orch_enabled)"
   kb_apply super "$(config_flag kb)"
   if [ "$plugin_ok" = true ]; then mcp_migrate_legacy super; fi
   # P1a: super counts as successful ONLY if its core plugin is actually installed. plugins_apply
@@ -97,6 +99,7 @@ retire_g() {
 provision_selected() { # <repo_root> <profile...>; sets PROVISION_FAILED=(); runs each recipe in a subshell
   local root="$1"; shift
   kb_launchers_apply "$root"
+  orch_apply "$root" "$(orch_enabled)"
   PROVISION_FAILED=()
   if [ "${CLAUDEFILES_CLEAN_ACTIVE:-false}" = true ]; then
     log "clean install: wiping $*"     # phase B: the profile list is finally resolved here

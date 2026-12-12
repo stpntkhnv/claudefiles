@@ -227,17 +227,35 @@ python3 ~/.local/share/claudefiles/lib/py/config_io.py set \
 - **Предусловие — `codex login`.** claudefiles владеет только скиллом и правилом; авторизация Codex живёт в `~/.codex/auth.json` и остаётся за пользователем. `./setup.sh --doctor` сообщает версию `codex` и статус логина; глобальный `~/.codex/config.toml` не трогается (модель/effort передаются inline на каждом вызове).
 - **Опциональный `codex_plugin`** (по умолчанию off, эффективно `codex_review && codex_plugin`) — доставляет плагин `codex@openai-codex` для adversarial-режима. Никогда не включён, пока выключен `codex_review`.
 
+## Автономная работа (флаг `orchestration`)
+
+Один оркестратор на проект ведёт фоновые сессии-исполнители, по одной на задачу; внутри каждой полный superpowers.
+Флаг спрашивается только при профиле `super`. Включён: в `~/.claude-super/skills/` ставятся скиллы `orchestrator` и
+`executor` (папки с маркером `.claudefiles`), в `~/.local/bin/orch` обёртка команды `orch`, которая вызывает
+`lib/py/orch.py` из `~/.local/share/claudefiles-runtime/`. Выключен: всё это снимается; чужая обёртка и чужие папки
+скиллов без маркера не трогаются.
+
+- Запуск: в основном чекауте проекта `claude-super -n orch-<repo> --permission-mode auto`, дальше скилл
+  `orchestrator`.
+- Состояние: `~/main/orchestrator/<repo>/` (рецепт `project.md`, папки задач) и аренды замка в
+  `~/.local/state/orch/`. setup.sh их не создаёт и не удаляет.
+- Команды: `orch start|resume|state|status|lock|accept`; `orch --help` и `orch <команда> --help`.
+
 ## Раскладка
 
 ```
 setup.sh                      # оркестратор: preflight → config → deps → профили (vanilla + super) → verify → linear auth
-lib/*.sh                      # config, deps, settings, skills, plugins, mcp, rules, kb, profiles, clean, doctor, common
+lib/*.sh                      # config, deps, settings, skills, plugins, mcp, rules, kb, orch, profiles, clean, doctor, common
 lib/py/                       # config_io.py, jsonmerge.py, profile_plugin.py, mcp_legacy.py, claudemd_strip.py, doctor_checks.py, kb_settings.py, repo_memory.py, launcher_path.py
 claude/settings/              # settings.vanilla.template.json + settings.super.template.json (управляемые ключи профиля)
 claude/statusline/statusline.sh   # статуслайн (vanilla и super)
 claude/skills/context7-mcp/   # SKILL.md (копируется в каждый профиль)
 claude/skills/codex-review/   # SKILL.md кросс-ревьюера (копируется в super при codex_review)
 claude/skills/kb-curate/      # SKILL.md курирования базы знаний (копируется в профиль при kb)
+lib/orch.sh                   # обёртка orch, скиллы ролей, флаг orchestration
+lib/py/orch*.py               # orch: папки задач, замок, запуск сессий, приёмка
+claude/skills/orchestrator/   # SKILL.md оркестратора (копируется в super при orchestration)
+claude/skills/executor/       # SKILL.md исполнителя и acceptance.md приёмщика (копируются в super при orchestration)
 claude/skills/dotnet-router/  # SKILL.md роутера (каталог генерируется, вне git; только для super при dotnet_skills)
 claude/mcp/build_servers.py   # сборка MCP-серверов из secrets.json, per-профиль (идут в .mcp.json плагина)
 claude/hooks/detect-dotnet.sh # SessionStart-хук (только профиль super, через плагин)

@@ -27,7 +27,7 @@ chmod +x "$h/bin/pacman" "$h/bin/sudo"; hash -r 2>/dev/null || true
 mkdir -p "$h/.config/claudefiles"
 mkdir -p "$h/main" "$h/system"
 cat > "$h/.config/claudefiles/secrets.json" <<'EOF'
-{ "flags": {"profile_super":true,"context7":true,"playwright":true,"azure_mcp":false,"ado":false,"dotnet_skills":true,"codex_review":true,"codex_plugin":false,"linear":false,"kb":true},
+{ "flags": {"profile_super":true,"orchestration":false,"context7":true,"playwright":true,"azure_mcp":false,"ado":false,"dotnet_skills":true,"codex_review":true,"codex_plugin":false,"linear":false,"kb":true},
   "kb": {"vault_path": "SET-BELOW", "context": "work", "machine": "box", "reviewer": true},
   "context7_api_key":"", "ado":{"email":"","orgs":[],"pat":{}} }
 EOF
@@ -144,11 +144,11 @@ printf '\nhand-written line\n' >> "$h/.claude/CLAUDE.md"
 printf 'CREDS' > "$h/.claude/.credentials.json"; printf 'HIST' > "$h/.claude/history.jsonl"
 mkdir -p "$h/.claude/projects/keepme"
 : > "$CLAUDE_FAKE_LOG"; : > "$PACLOG"
-# answers: confirm word, super y, dotnet y, codex_review y, codex_plugin n, playwright y,
+# answers: confirm word, super y, dotnet y, codex_review y, codex_plugin n, orchestration n, playwright y,
 # azure n, ado n, context7 y, context7 key (empty), linear n, kb y, vault path,
 # kb.context, kb.machine, kb.reviewer. The order MUST track config_ensure_all. Trailing blanks absorb any
 # dep prompt that a non-provisioned box might raise AFTER the config phase.
-printf 'clean\ny\ny\ny\nn\ny\nn\nn\ny\n\nn\ny\n%s\nwork\nbox\ny\n\n\n\n' "$h/kb" | \
+printf 'clean\ny\ny\ny\nn\nn\ny\nn\nn\ny\n\nn\ny\n%s\nwork\nbox\ny\n\n\n\n' "$h/kb" | \
   CLAUDEFILES_ASSUME_TTY=1 CLAUDEFILES_CLEAN=1 CLAUDEFILES_CLEAN_SKIP_NET=1 bash "$cf/setup.sh"
 
 [ -e "$h/.claude/skills/ges-esp" ] && { echo "FAIL clean kept a stray skill"; exit 1; }

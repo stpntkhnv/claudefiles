@@ -5,6 +5,7 @@ skills/superpowers/
 
 # runtime, never tracked
 /lib/py/__pycache__/
+/skills/tools/__pycache__/
 
 # generated per-machine dotnet-router catalog (absolute paths for the local clone);
 # setup.sh / skills_apply regenerates it, so tracking it would dirty every checkout

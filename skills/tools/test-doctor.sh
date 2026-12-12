@@ -4,7 +4,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; cf="$(cd "$here/../.." && pwd)"
 source "$cf/skills/tools/lib/faketools.bash"; setup_fixture_home >/dev/null; h="$HOME"
 export CLAUDEFILES_CONTAINER=0 CLAUDE_FAKE_MCP_AUTH=ok
 mkdir -p "$h/.config/claudefiles" "$h/main" "$h/system"
-printf '{"flags":{"profile_super":true,"context7":true,"playwright":false,"azure_mcp":false,"ado":false,"dotnet_skills":false,"codex_review":false,"linear":false,"kb":false},"context7_api_key":""}' \
+printf '{"flags":{"profile_super":true,"orchestration":false,"context7":true,"playwright":false,"azure_mcp":false,"ado":false,"dotnet_skills":false,"codex_review":false,"linear":false,"kb":false},"context7_api_key":""}' \
   > "$h/.config/claudefiles/secrets.json"
 for b in node npx; do printf '#!/usr/bin/env bash\nexit 0\n' > "$h/bin/$b"; chmod +x "$h/bin/$b"; done
 printf '{}' > "$h/.claude/.credentials.json"

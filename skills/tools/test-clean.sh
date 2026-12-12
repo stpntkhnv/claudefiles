@@ -4,7 +4,7 @@ here="$(cd "$(dirname "$0")" && pwd)"; cf="$(cd "$here/../.." && pwd)"
 # root ignores file modes, which would silently defeat the fail-closed and chmod assertions below
 [ "$(id -u)" -eq 0 ] && { echo "SKIP test-clean (running as root)"; exit 0; }
 source "$cf/skills/tools/lib/faketools.bash"; setup_fixture_home >/dev/null; h="$HOME"
-for m in common config deps settings skills mcp rules plugins kb profiles clean; do source "$cf/lib/$m.sh"; done
+for m in common config deps settings skills mcp rules plugins kb orch profiles clean; do source "$cf/lib/$m.sh"; done
 export CLAUDEFILES_CONFIG_DIR="$h/.config/claudefiles"; mkdir -p "$CLAUDEFILES_CONFIG_DIR"
 export CLAUDEFILES_CLEAN_SKIP_NET=1
 
@@ -148,7 +148,7 @@ vd="$h/.claude"; mkdir -p "$vd/skills/context7-mcp"
 # further down would then pass whether or not its mutation took effect.
 python3 -c 'import json,sys;json.dump(json.load(open(sys.argv[1])),open(sys.argv[2],"w"))' \
   "$cf/claude/settings/settings.vanilla.template.json" "$vd/settings.json"
-printf '{"flags":{"profile_super":true,"dotnet_skills":true,"codex_review":false,"codex_plugin":false}}' > "$CLAUDEFILES_CONFIG_DIR/secrets.json"
+printf '{"flags":{"profile_super":true,"orchestration":false,"dotnet_skills":true,"codex_review":false,"codex_plugin":false}}' > "$CLAUDEFILES_CONFIG_DIR/secrets.json"
 
 # a repo-owned skill is not drift; a stray one is
 out="$(clean_verify vanilla "$cf" 2>&1)" || { echo "FAIL verify-nonzero"; exit 1; }

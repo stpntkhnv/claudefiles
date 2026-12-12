@@ -5,7 +5,7 @@ source "$cf/skills/tools/lib/faketools.bash"; setup_fixture_home >/dev/null; h="
 export CLAUDEFILES_CONTAINER=0
 cfg="$h/.config/claudefiles"; mkdir -p "$cfg" "$h/.claude-super/skills/claudefiles"
 cat > "$cfg/secrets.json" <<'JSON'
-{ "flags":{"profile_super":true,"context7":true,"playwright":false,"azure_mcp":true,"ado":false,"dotnet_skills":false,"codex_review":false,"codex_plugin":false,"linear":false,"kb":false},
+{ "flags":{"profile_super":true,"orchestration":false,"context7":true,"playwright":false,"azure_mcp":true,"ado":false,"dotnet_skills":false,"codex_review":false,"codex_plugin":false,"linear":false,"kb":false},
   "context7_api_key":"", "ado":{"email":"","orgs":[],"pat":{}} }
 JSON
 printf 'CREDS' > "$h/.claude/.credentials.json"
