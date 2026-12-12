@@ -101,6 +101,14 @@ class AcceptTests(Sandbox):
         self.assertEqual(args[args.index('--model') + 1], 'opus')
         self.assertIn('Рецепт проекта не описывает запуск приложения.', args[-1])
 
+    def test_unreadable_accept_flags_are_broken(self):
+        (self.project / 'project.md').write_text(
+            f'---\nrepo: {self.repo}\ntracker: none\naccept_flags: --model "opus\n---\n')
+        task = self.two()
+        self.assertEqual(self.orch('accept', task), 2, self.last_err)
+        self.assertIn('accept_flags', self.record(task, 1)['error'])
+        self.assertEqual(self.prints(), [])
+
 
 if __name__ == '__main__':
     unittest.main()
