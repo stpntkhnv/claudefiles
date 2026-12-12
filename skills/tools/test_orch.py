@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import subprocess
 import unittest
 from unittest import mock
 
@@ -152,6 +153,86 @@ class ResumeTests(Sandbox):
         git(self.repo, 'worktree', 'remove', '--force', self.task_fields(started)['worktree'])
         self.assertEqual(self.orch('resume', started, 'x'), 2)
         self.assertIn('missing', self.last_err)
+
+
+class StatusTests(Sandbox):
+    def start(self, tid, slug):
+        task = self.make_task(tid, slug)
+        self.assertEqual(self.orch('start', task), 0, self.last_err)
+        return task, self.task_fields(task)['session']
+
+    def test_flags(self):
+        _, stopped = self.start('STS-1', 'a')
+        self.set_state(stopped, 'done')
+        _, vanished = self.start('STS-2', 'b')
+        self.drop_session(vanished)
+        _, blocked = self.start('STS-3', 'c')
+        self.set_state(blocked, 'blocked')
+        pending, _ = self.start('STS-4', 'd')
+        self.orch('state', pending, 'pr-pending', 'pr=9', 'tracker_pending=In Review')
+        finishing, _ = self.start('STS-5', 'e')
+        self.orch('state', finishing, 'done', 'merged=abc')
+        self.make_task('STS-6', 'f')
+        broken = self.make_task('STS-7', 'g')
+        (broken / 'task.md').write_text('---\nid: STS-7\n---\n')
+        finished, finished_session = self.start('STS-8', 'h')
+        self.orch('state', finished, 'done', 'merged=def')
+        self.set_state(finished_session, 'done')
+        waiting, waiting_session = self.start('STS-9', 'i')
+        self.orch('state', waiting, 'waiting-ok', 'action=push в main')
+        self.drop_session(waiting_session)
+        unrecorded, _ = self.start('STS-10', 'j')
+        (unrecorded / 'task.md').write_text('---\nid: STS-10\nslug: j\nkind: feature\n---\n')
+        out = self.output('status', self.project)
+        self.assertIn('STS-1 phase=working session=done flags=stopped\n', out)
+        self.assertIn('STS-2 phase=working session=missing flags=vanished\n', out)
+        self.assertIn('STS-3 phase=working session=blocked flags=blocked\n', out)
+        self.assertIn('STS-4 phase=pr-pending session=working flags=check-pr,tracker-pending\n', out)
+        self.assertIn('STS-5 phase=done session=working flags=-\n', out)
+        self.assertIn('STS-6 phase=new session=- flags=-\n', out)
+        self.assertIn('STS-7 error=task.md has no slug\n', out)
+        self.assertIn('STS-8 phase=done session=done flags=cleanup\n', out)
+        self.assertIn('STS-9 phase=waiting-ok session=missing flags=vanished\n', out)
+        self.assertIn('STS-10 phase=working session=working flags=-\n', out)
+        self.assertTrue(out.endswith('lock: free\n'))
+
+    def test_no_cleanup_while_the_task_holds_the_lock(self):
+        task, session = self.start('STS-1', 'a')
+        self.orch('state', task, 'done', 'merged=abc')
+        self.set_state(session, 'done')
+        holder = subprocess.Popen(['sleep', '300'])
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.kill)
+        with mock.patch.dict(os.environ, {'CLAUDE_PID': str(holder.pid)}):
+            self.assertEqual(self.orch('lock', 'acquire', task, '--wait', '0'), 0, self.last_err)
+        self.assertIn('STS-1 phase=done session=done flags=-\n', self.output('status', self.project))
+
+    def test_status_of_an_empty_project(self):
+        self.assertEqual(self.output('status', self.project), 'lock: free\n')
+
+
+class LockCommandTests(Sandbox):
+    def test_lock_cli(self):
+        task = self.make_task()
+        holder = subprocess.Popen(['sleep', '300'])
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.kill)
+        with mock.patch.dict(os.environ, {'CLAUDE_PID': str(holder.pid)}):
+            self.assertEqual(self.orch('lock', 'acquire', task, '--wait', '0'), 0, self.last_err)
+            self.assertIn('lock: held task=STS-1', self.output('lock', 'status', task))
+            self.assertEqual(self.orch('lock', 'release', task, '--dirty'), 0, self.last_err)
+        self.assertIn('lock: free dirty task=STS-1', self.output('lock', 'status', self.project))
+        other = subprocess.Popen(['sleep', '300'])
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        with mock.patch.dict(os.environ, {'CLAUDE_PID': str(other.pid)}):
+            self.assertEqual(self.orch('lock', 'acquire', task, '--wait', '0'), 3)
+        self.assertEqual(self.orch('lock', 'release', self.project), 2)
+        self.assertEqual(self.orch('lock', 'release', self.project, '--force'), 0, self.last_err)
+        self.assertIn('lock: free dirty', self.output('lock', 'status', self.project))
+
+    def test_acquire_needs_a_task_folder(self):
+        self.assertEqual(self.orch('lock', 'acquire', self.project), 2)
 
 
 if __name__ == '__main__':

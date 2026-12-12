@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -8,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import orch_cli as oc
 import orch_files as of
+import orch_lock as ol
 
 
 def git(cwd, *args):
@@ -114,6 +116,83 @@ def cmd_state(args):
     return 0
 
 
+ACTIVE = ('working', 'integrating')
+SETTLED = ('done', 'failed')
+
+
+def task_flags(phase, session, fields, state, lock_task):
+    found = []
+    if phase in ACTIVE and session == 'done':
+        found.append('stopped')
+    if phase not in SETTLED and phase != 'new' and session == 'missing':
+        found.append('vanished')
+    if session == 'blocked':
+        found.append('blocked')
+    if phase == 'pr-pending':
+        found.append('check-pr')
+    if (phase == 'done' and session != 'working' and lock_task != fields['id'] and fields.get('worktree')
+            and Path(fields['worktree']).exists()):
+        found.append('cleanup')
+    if state.get('tracker_pending'):
+        found.append('tracker-pending')
+    return found
+
+
+def session_lookup(listing):
+    return lambda sid: oc.state_of(oc.find(listing, sid=sid))
+
+
+def task_session(listing, proj, fields):
+    sid = fields.get('session_uuid') or fields.get('session')
+    if sid:
+        return oc.state_of(oc.find(listing, sid=sid))
+    entry = oc.find(listing, name=of.names(proj, fields)['session'])
+    return oc.state_of(entry) if entry else '-'
+
+
+def cmd_status(args):
+    project_dir, _ = of.locate(args.project)
+    proj = of.project(project_dir)
+    repo = of.repo_name(proj)
+    listing = oc.agents()
+    lease = ol.load(ol.lease_path(repo)) or {}
+    lock_task = lease.get('task') if lease.get('pid') is not None else None
+    tasks = project_dir / 'tasks'
+    folders = sorted(p for p in tasks.iterdir() if (p / 'task.md').is_file()) if tasks.is_dir() else []
+    for task_dir in folders:
+        try:
+            fields, _ = of.task(task_dir)
+            state = of.read_state(task_dir) or {}
+        except of.OrchError as error:
+            print(f'{task_dir.name} error={error}')
+            continue
+        phase = state.get('phase', 'new')
+        session = task_session(listing, proj, fields)
+        flags = task_flags(phase, session, fields, state, lock_task)
+        print(f"{fields['id']} phase={phase} session={session} flags={','.join(flags) or '-'}")
+    print(ol.describe(repo, proj['lock_stale_hours'], session_lookup(listing)))
+    return 0
+
+
+def cmd_lock(args):
+    project_dir, task_dir = of.locate(args.path)
+    proj = of.project(project_dir)
+    repo = of.repo_name(proj)
+    if args.action == 'status':
+        print(ol.describe(repo, proj['lock_stale_hours'], session_lookup(oc.agents())))
+        return 0
+    if args.action == 'acquire':
+        if task_dir is None:
+            raise of.OrchError('orch lock acquire needs a task folder')
+        fields, _ = of.task(task_dir)
+        code, message = ol.acquire(repo, fields['id'], args.wait, poll=float(os.environ.get('ORCH_LOCK_POLL', '15')))
+    else:
+        lookup = session_lookup(oc.agents()) if args.force else None
+        code, message = ol.release(repo, dirty=args.dirty, force=args.force, session_state=lookup)
+    print(message)
+    return code
+
+
 def parser():
     root = argparse.ArgumentParser(prog='orch')
     sub = root.add_subparsers(dest='command', required=True)
@@ -127,10 +206,18 @@ def parser():
     state.add_argument('task')
     state.add_argument('phase')
     state.add_argument('pairs', nargs='*')
+    status = sub.add_parser('status')
+    status.add_argument('project')
+    lock = sub.add_parser('lock')
+    lock.add_argument('action', choices=('acquire', 'release', 'status'))
+    lock.add_argument('path')
+    lock.add_argument('--wait', type=float, default=60)
+    lock.add_argument('--dirty', action='store_true')
+    lock.add_argument('--force', action='store_true')
     return root
 
 
-COMMANDS = {'start': cmd_start, 'resume': cmd_resume, 'state': cmd_state}
+COMMANDS = {'start': cmd_start, 'resume': cmd_resume, 'state': cmd_state, 'status': cmd_status, 'lock': cmd_lock}
 
 
 def main(argv=None):
