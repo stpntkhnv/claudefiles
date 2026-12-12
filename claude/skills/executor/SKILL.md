@@ -54,7 +54,7 @@ description); otherwise the body of `task.md`.
 1. Read `project.md`, the task and `scenarios.md`.
 2. Start `discuss`: study the task and the code. Write "что обсудить": 3-7 open decisions, each with your
    recommendation, to `ledger.md` and to the tracker (Linear comment) or `questions.md`. Linear with `погнали`: status
-   Blocked. Message `<task-id>: ждёт обсуждения`. End your turn. Stepan attaches with `claude attach`; from then on
+   Blocked. Message `<task-id>: ждёт обсуждения`. End your turn. Stepan attaches with `claude-super attach`; from then on
    he is your user. Run superpowers:brainstorming with him for real and save the spec to `spec.md`. When he says
    "поехали": `orch state <task> working`, then post to the tracker and to the orchestrator the spec path, the key
    decisions and the code areas you will touch. Continue below.
@@ -129,7 +129,8 @@ For `acceptance: after-merge`: steps 1-3 as above, then merge as in steps 5-6 (i
 - `merge: pr`: `orch state <task> pr-pending pr=<id>`, write `report.md`, message `<task-id>: ждёт PR`, end your
   turn. When the PR completes, the orchestrator resumes you with "PR слит, проведи приёмку".
 - `merge: push`: deploy as the recipe says.
-Then `orch accept <task>`. Exit 0: `orch state <task> done merged=<commit or PR id>`, Finish. Exit 1 or 2:
+When you are resumed with "PR слит, проведи приёмку", your first action is `orch state <task> working`. Then
+`orch accept <task>`. Exit 0: `orch state <task> done merged=<commit or PR id>`, Finish. Exit 1 or 2:
 `orch state <task> working`, fix what the findings show, and merge the fix through the same steps.
 
 ## Pushes and commits

@@ -104,7 +104,8 @@ slot but keep their `areas` reserved.
 While a slot is free (`max_executors`), take the next task by priority whose `areas` do not overlap the areas of
 tasks that are working or waiting, and run `orch start <task folder>` (with `--discuss` when `discuss: true`).
 Linear with `погнали`: status In Progress. ADO: move the status yourself (in `аккуратно` with an ok). After every
-`orch start` and `orch resume`, SendMessage to `<repo>-<task-id>` with `notify_when_idle: true` and no message, to
+`orch start` and `orch resume`, SendMessage to the session `<repo>-<task-id>` with the task id in lower case (for STS-123 in repo uszko:
+`uszko-sts-123`), the same name the executor was started with (`--name`), with `notify_when_idle: true` and no message, to
 hear when that executor ends its turn.
 
 A resume after a wait (Stepan's answer, an ok) also needs a free slot; without one it waits for the next slot. A task
@@ -124,26 +125,27 @@ one before the 30-day expiry, create it again. Cron lives only in this session: 
 An executor message, an idle notice, a cron run or Stepan asking "как дела": run
 `orch status ~/main/orchestrator/<repo>` and act on every flag.
 
-- `stopped` (working or integrating, the session ended its turn, no report): read `claude logs <session>`. Then
+- `stopped` (working or integrating, the session ended its turn, no report): read `claude-super logs <session>`. Then
   `orch resume <task> "Продолжай: <what you saw>"`, or, if it is stuck for good, Blocked with the reason and a line
   for Stepan.
 - `vanished` (the session is gone, for example after a reboot): in `working` or `integrating` run
   `orch resume <task> "Продолжай с того места, где остановился"`; in a waiting phase nothing now, the next
   `orch resume` with the answer or the ok brings the session back.
 - `blocked` (the session waits on a permission prompt despite the flag): into the report for Stepan.
-- `check-pr`: read the PR status through the ADO MCP. Completed with `acceptance: before-merge`:
+- `check-pr` (act only when `session=` in `orch status` is not `working`; while it is working, do nothing): read the
+  PR status through the ADO MCP. Completed with `acceptance: before-merge`:
   `orch state <task> done merged=PR-<id>`. Completed with `acceptance: after-merge`:
   `orch resume <task> "PR слит, проведи приёмку"`; the executor writes `done` itself after acceptance. Abandoned, a
   failed policy or a conflict: `orch resume <task> "<what happened to the PR>"`.
 - `cleanup` (done, the executor's session has ended its turn, the task does not hold the lock, the worktree is still
   there): check the merge (`merge: push`: the `merged` commit is in `origin/<main_branch>`; `pr`: the PR is
   completed, a squash merge is fine). Then, from the main checkout, `git worktree remove <worktree>`,
-  `git branch -D <branch>`, `claude rm <session>`, and give the slot to the next task. Never remove a worktree
+  `git branch -D <branch>`, `claude-super rm <session>`, and give the slot to the next task. Never remove a worktree
   without this flag.
 - `tracker-pending`: make the tracker write named in `state.json`, then
   `orch state <task> <same phase and its fields> tracker_pending=`.
 - Phase `waiting-owner` with `reason=question`: the question goes into the report for Stepan.
-- Phase `waiting-owner` with `reason=discuss`: tell Stepan `claude attach <session>`.
+- Phase `waiting-owner` with `reason=discuss`: tell Stepan `claude-super attach <session>`.
 - Phase `waiting-ok`: ask Stepan about exactly the `action` in `state.json`.
 - Phase `failed`: into the report for Stepan with the reason.
 - Lock `holder-stopped`: `orch resume <holder task> "Ты держишь замок: доведи слияние или отпусти замок"`.
