@@ -30,6 +30,14 @@ def common_dir(path):
     return os.path.realpath(git(path, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
 
 
+def rebasing_branch(path):
+    for name in ('rebase-merge', 'rebase-apply'):
+        head = Path(git(path, 'rev-parse', '--path-format=absolute', '--git-path', f'{name}/head-name'))
+        if head.is_file():
+            return head.read_text().strip().removeprefix('refs/heads/')
+    return None
+
+
 def check_worktree(repo, path, branch):
     expected = common_dir(repo)
     try:
@@ -39,6 +47,8 @@ def check_worktree(repo, path, branch):
     if actual != expected:
         raise of.OrchError(f'{path} is not a worktree of {repo}')
     current = git(path, 'rev-parse', '--abbrev-ref', 'HEAD')
+    if current == 'HEAD':
+        current = rebasing_branch(path) or current
     if current != branch:
         raise of.OrchError(f'{path} is on {current}, not {branch}')
 
@@ -150,7 +160,7 @@ def task_flags(phase, session, fields, state, lock_task):
         found.append('stopped')
     if phase not in SETTLED and phase != 'new' and session in ('missing', '-'):
         found.append('vanished')
-    if session == 'blocked':
+    if session == 'blocked' and phase in ACTIVE:
         found.append('blocked')
     if phase == 'pr-pending':
         found.append('check-pr')

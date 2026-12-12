@@ -223,6 +223,33 @@ class ResumeTests(Sandbox):
         self.assertIn('not a worktree of', self.last_err)
         self.assertEqual(len(self.launches()), 1)
 
+    def test_accepts_a_worktree_in_the_middle_of_a_rebase(self):
+        task = self.started()
+        fields = self.task_fields(task)
+        worktree = fields['worktree']
+        self.set_state(fields['session'], 'done')
+        (Path(worktree) / 'clash.txt').write_text('one\n')
+        git(worktree, 'add', 'clash.txt')
+        git(worktree, 'commit', '--quiet', '-m', 'a')
+        git(worktree, 'branch', 'side', 'HEAD~1')
+        git(worktree, 'checkout', '--quiet', 'side')
+        (Path(worktree) / 'clash.txt').write_text('three\n')
+        git(worktree, 'add', 'clash.txt')
+        git(worktree, 'commit', '--quiet', '-m', 'b')
+        git(worktree, 'checkout', '--quiet', fields['branch'])
+        rebase = subprocess.run(['git', '-C', worktree, 'rebase', 'side'], capture_output=True)
+        self.assertNotEqual(rebase.returncode, 0)
+        self.assertEqual(git(worktree, 'rev-parse', '--abbrev-ref', 'HEAD'), 'HEAD')
+        self.assertEqual(self.orch('resume', task, 'x'), 0, self.last_err)
+
+    def test_refuses_a_detached_head_without_a_rebase(self):
+        task = self.started()
+        fields = self.task_fields(task)
+        self.set_state(fields['session'], 'done')
+        git(fields['worktree'], 'checkout', '--quiet', '--detach')
+        self.assertEqual(self.orch('resume', task, 'x'), 2)
+        self.assertIn('not feature/sts-1-add-thing', self.last_err)
+
     def test_needs_a_session_and_a_worktree(self):
         task = self.make_task()
         self.assertEqual(self.orch('resume', task, 'x'), 2)
@@ -263,10 +290,14 @@ class StatusTests(Sandbox):
         self.drop_session(waiting_session)
         unrecorded, _ = self.start('STS-10', 'j')
         (unrecorded / 'task.md').write_text('---\nid: STS-10\nslug: j\nkind: feature\n---\n')
+        asking, asking_session = self.start('STS-11', 'k')
+        self.orch('state', asking, 'waiting-owner', 'reason=discuss')
+        self.set_state(asking_session, 'blocked')
         out = self.output('status', self.project)
         self.assertIn('STS-1 phase=working session=done flags=stopped\n', out)
         self.assertIn('STS-2 phase=working session=missing flags=vanished\n', out)
         self.assertIn('STS-3 phase=working session=blocked flags=blocked\n', out)
+        self.assertIn('STS-11 phase=waiting-owner session=blocked flags=-\n', out)
         self.assertIn('STS-4 phase=pr-pending session=working flags=check-pr,tracker-pending\n', out)
         self.assertIn('STS-5 phase=done session=working flags=-\n', out)
         self.assertIn('STS-6 phase=new session=- flags=-\n', out)
