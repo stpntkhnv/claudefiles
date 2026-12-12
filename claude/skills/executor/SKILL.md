@@ -40,6 +40,11 @@ description); otherwise the body of `task.md`.
 `orch state <task>` takes `working`; `waiting-owner reason=question|discuss`; `waiting-ok action=<what>`;
 `integrating`; `pr-pending pr=<id>`; `done merged=<commit or PR id>`; `failed reason=<why>`. On any phase also
 `tracker_pending=<the tracker write that failed>` (an empty value clears it) and `tested=<commit acceptance passed on>`.
+`orch state <task> keep key=value` keeps the current phase and its fields and changes only those two.
+
+Whenever you are resumed, first set the phase for what you do next (`orch state <task> working` for code work). If your
+phase was `integrating`, start integration again from step 1 (`orch lock acquire` returns 3: run "Возврат к main"
+first).
 
 ## Tracker writes
 
@@ -47,7 +52,7 @@ description); otherwise the body of `task.md`.
   In Review), in short plain Russian with no AI tone.
 - `ado`, `none`, or mode `аккуратно`: you never write to a tracker. Questions go to `questions.md`; status changes go
   to the orchestrator in your messages.
-- A tracker write fails: `orch state <task> <current phase> tracker_pending="<what to write>"`, then continue.
+- A tracker write fails: `orch state <task> keep tracker_pending="<what to write>"`, then continue.
 
 ## Start
 
@@ -70,7 +75,8 @@ reason to `ledger.md`.
 
 superpowers as usual: brainstorming, `spec.md`, codex-review, writing-plans, `plan.md`, codex-review,
 subagent-driven-development with a fresh subagent per plan task, requesting-code-review plus codex-review on the
-final diff.
+final diff. codex-review runs where that skill is installed; without it, skip the Codex steps and write that to
+`ledger.md`.
 
 Autonomy override, given by the owner and stronger than the skills: every point where superpowers asks the user to
 approve, choose or review (design sections, the written spec, the plan handoff, the execution choice) becomes: decide
@@ -92,9 +98,11 @@ blocking question goes to Stepan.
 
 For `acceptance: before-merge`.
 
-1. `orch lock acquire <task>`, then `orch state <task> integrating`. Exit 3: run "Возврат к main" from the recipe
-   first. Exit 1: another task holds the lock for over an hour; message `<task-id>: замок занят` and run the command
-   again.
+`orch lock acquire <task> --wait 25` and `orch accept <task>` can take many minutes: run each as a background Bash
+command and wait for its completion notice.
+
+1. `orch lock acquire <task> --wait 25`, then `orch state <task> integrating`. Exit 3: run "Возврат к main" from the
+   recipe first. Exit 1: the lock was busy for 25 minutes; message `<task-id>: замок занят` and run the command again.
 2. `git fetch origin && git rebase origin/<main_branch>`. Resolve conflicts yourself.
 3. The gate. Red: "Возврат к main", `orch lock release <task>`, `orch state <task> working`, fix, back to step 1.
 4. "Установка из ветки", then `orch accept <task>`.
@@ -112,7 +120,8 @@ For `acceptance: before-merge`.
    merging exactly the tested code. If main moved, steps 2-4 run again and the ok still holds as long as you changed
    no code yourself. If you had to change code after the ok (a red gate, a failed acceptance), the ok is used up: you
    come back to step 5 and ask again.
-6. Merge.
+6. Merge. First `orch lock acquire <task> --wait 0` again; anything but exit 0 means the lock was lost: go back to
+   step 1.
    - `merge: push`: `git push origin HEAD:<main_branch>`; write the commit to `ledger.md`.
    - `merge: pr`: create the PR with auto-complete as "Слияние" says; write its id to `ledger.md`.
 7. "Возврат к main" when the recipe wants the installed build to follow main, then `orch lock release <task>`. Only
@@ -128,10 +137,14 @@ For `acceptance: after-merge`: steps 1-3 as above, then merge as in steps 5-6 (i
 `orch lock release <task>`.
 - `merge: pr`: `orch state <task> pr-pending pr=<id>`, write `report.md`, message `<task-id>: ждёт PR`, end your
   turn. When the PR completes, the orchestrator resumes you with "PR слит, проведи приёмку".
-- `merge: push`: deploy as the recipe says.
+- `merge: push`: deploy as the recipe says, then `orch accept <task>` (in the background, wait for the notice).
+  Exit 2: run it once more; a second exit 2 counts as a failure. Exit 0: `orch state <task> done merged=<the pushed
+  commit>`, Finish. Exit 1 or a second exit 2: `orch state <task> working`, fix what the findings show, and merge the
+  fix through the same steps.
 When you are resumed with "PR слит, проведи приёмку", your first action is `orch state <task> working`. Then
-`orch accept <task>`. Exit 0: `orch state <task> done merged=<commit or PR id>`, Finish. Exit 1 or 2:
-`orch state <task> working`, fix what the findings show, and merge the fix through the same steps.
+`orch accept <task>` (in the background, wait for the notice). Exit 0: `orch state <task> done merged=<commit or PR
+id>`, Finish. Exit 1 or 2: `orch state <task> working`, fix what the findings show, and merge the fix through the same
+steps.
 
 ## Pushes and commits
 
