@@ -89,5 +89,70 @@ class StateCommandTests(Sandbox):
         self.assertIn('needs pr', self.last_err)
 
 
+class ResumeTests(Sandbox):
+    def started(self):
+        task = self.make_task()
+        self.assertEqual(self.orch('start', task), 0, self.last_err)
+        return task
+
+    def test_refuses_while_working(self):
+        task = self.started()
+        self.assertEqual(self.orch('resume', task, 'ответ'), 2)
+        self.assertIn('is working', self.last_err)
+
+    def test_stops_removes_and_continues_the_same_session(self):
+        task = self.started()
+        original = self.task_fields(task)
+        self.set_state(original['session'], 'done')
+        self.assertEqual(self.orch('resume', task, 'Ответ Степана: да'), 0, self.last_err)
+        self.assertEqual(self.calls()[-2:], [['stop', original['session']], ['rm', original['session']]])
+        args = self.launches()[-1]['args']
+        self.assertEqual(args[args.index('--resume') + 1], original['session_uuid'])
+        self.assertEqual(args[args.index('--name') + 1], 'demo-sts-1')
+        self.assertEqual(args[args.index('--permission-mode') + 1], 'auto')
+        self.assertTrue(json.loads(args[args.index('--settings') + 1])['permissions']['denyInsteadOfPrompting'])
+        self.assertEqual(args[-1], 'Ответ Степана: да')
+        self.assertEqual(self.launches()[-1]['cwd'], original['worktree'])
+        self.assertEqual(self.task_fields(task)['session'], original['session'])
+
+    def test_resumes_a_vanished_session(self):
+        task = self.started()
+        session = self.task_fields(task)['session']
+        self.drop_session(session)
+        self.assertEqual(self.orch('resume', task, 'продолжай'), 0, self.last_err)
+        self.assertEqual(self.task_fields(task)['session'], session)
+
+    def test_refuses_when_the_old_session_cannot_be_removed(self):
+        task = self.started()
+        original = self.task_fields(task)
+        self.set_state(original['session'], 'done')
+        with mock.patch.dict(os.environ, {'CLAUDE_FAKE_RM_FAILS': '1'}):
+            self.assertEqual(self.orch('resume', task, 'продолжай'), 2)
+        self.assertIn('could not remove session', self.last_err)
+        self.assertEqual(len(self.launches()), 1)
+        self.assertEqual(self.task_fields(task)['session'], original['session'])
+
+    def test_recovers_a_launched_but_unrecorded_session(self):
+        task = self.started()
+        original = self.task_fields(task)
+        self.set_state(original['session'], 'done')
+        (task / 'task.md').write_text('---\nid: STS-1\nslug: add-thing\nkind: feature\nareas: src\n---\n')
+        self.assertEqual(self.orch('resume', task, 'продолжай'), 0, self.last_err)
+        fields = self.task_fields(task)
+        self.assertEqual((fields['session'], fields['session_uuid']), (original['session'], original['session_uuid']))
+        self.assertEqual((fields['worktree'], fields['branch']), (original['worktree'], original['branch']))
+
+    def test_needs_a_session_and_a_worktree(self):
+        task = self.make_task()
+        self.assertEqual(self.orch('resume', task, 'x'), 2)
+        self.assertIn('orch start', self.last_err)
+        started = self.make_task('STS-2', 'other')
+        self.orch('start', started)
+        self.set_state(self.task_fields(started)['session'], 'done')
+        git(self.repo, 'worktree', 'remove', '--force', self.task_fields(started)['worktree'])
+        self.assertEqual(self.orch('resume', started, 'x'), 2)
+        self.assertIn('missing', self.last_err)
+
+
 if __name__ == '__main__':
     unittest.main()

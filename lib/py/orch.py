@@ -80,6 +80,34 @@ def cmd_start(args):
     return 0
 
 
+def cmd_resume(args):
+    project_dir, task_dir = task_folder(args.task)
+    proj = of.project(project_dir)
+    fields, body = of.task(task_dir)
+    names = of.names(proj, fields)
+    listing = oc.agents()
+    if not fields.get('session_uuid'):
+        entry = oc.find(listing, name=names['session'])
+        if entry is None or not entry.get('sessionId'):
+            raise of.OrchError('the task has no session yet: use orch start')
+        fields.update(session=entry['id'], session_uuid=entry['sessionId'], worktree=names['worktree'],
+                      branch=names['branch'])
+        of.write_task(task_dir, fields, body)
+    worktree = fields.get('worktree', '')
+    if not worktree or not Path(worktree).is_dir():
+        raise of.OrchError(f'worktree {worktree} is missing')
+    if oc.state_of(oc.find(listing, sid=fields['session_uuid'])) == 'working':
+        raise of.OrchError(f"session {fields['session']} is working: message it or wait")
+    oc.forget(fields['session'])
+    short = oc.background(['--resume', fields['session_uuid'], '--name', names['session'], '--permission-mode',
+                           'auto', '--settings', oc.executor_settings(task_dir), args.text], cwd=worktree)
+    if short != fields['session']:
+        fields.update(session=short, session_uuid=oc.session_uuid(short))
+        of.write_task(task_dir, fields, body)
+    print(short)
+    return 0
+
+
 def cmd_state(args):
     _, task_dir = task_folder(args.task)
     print(of.write_state(task_dir, args.phase, args.pairs)['phase'])
@@ -92,6 +120,9 @@ def parser():
     start = sub.add_parser('start')
     start.add_argument('task')
     start.add_argument('--discuss', action='store_true')
+    resume = sub.add_parser('resume')
+    resume.add_argument('task')
+    resume.add_argument('text')
     state = sub.add_parser('state')
     state.add_argument('task')
     state.add_argument('phase')
@@ -99,7 +130,7 @@ def parser():
     return root
 
 
-COMMANDS = {'start': cmd_start, 'state': cmd_state}
+COMMANDS = {'start': cmd_start, 'resume': cmd_resume, 'state': cmd_state}
 
 
 def main(argv=None):
