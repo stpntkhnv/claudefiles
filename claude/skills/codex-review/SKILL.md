@@ -68,31 +68,33 @@ echo "--- Codex review ---"; cat "$OUT"; rm -f "$OUT"
 
 ## Reviewing a code diff
 
-`codex review` reviews the diff against a base ref. It has no `--sandbox`/`-o`/`--ephemeral`
-flags (those are `codex exec`-only); capture stdout and wrap in `timeout`. It accepts `-c`
-but not `-m`, so pin the model via `-c model=`.
-
-```bash
-BASE_SHA="$(git rev-parse HEAD~1)"   # or origin/main — same base the superpowers reviewer uses
-timeout 3600 codex review \
-  --base "$BASE_SHA" \
-  -c model="gpt-6-astra" \
-  -c model_reasoning_effort="high" \
-  "Focus on correctness, security, and whether the change matches its stated intent."
-```
-
-If `codex review` is unavailable on the machine, fall back to a diff piped through `codex exec`.
-Pass the instruction as the prompt **argument** and let the piped diff land in the `<stdin>`
-block — do NOT also pass `-` (that would make stdin the whole prompt and drop the instruction):
+Use `codex exec` in the repository, read-only, and tell it the base and what the change is for.
+It reads the diff and the surrounding code itself, so it judges intent and context, not just lines.
+Pass the instruction as the prompt argument and close stdin:
 
 ```bash
 REPO_ROOT="$(git rev-parse --show-toplevel)"
-BASE_SHA="$(git rev-parse HEAD~1)"
-git diff "$BASE_SHA"...HEAD | timeout 3600 codex exec \
+BASE_SHA="$(git merge-base origin/main HEAD)"   # or the task's base commit
+OUT="$(mktemp)"
+timeout 3600 codex exec \
   --cd "$REPO_ROOT" --sandbox read-only --skip-git-repo-check --ephemeral \
   -c model="gpt-6-astra" -c model_reasoning_effort="high" \
-  "Review the diff in the <stdin> block for correctness, security, and intent. End with VERDICT: SOLID | REVISE."
+  -o "$OUT" \
+  < /dev/null \
+  "Review the change git diff $BASE_SHA...HEAD in this repository: run that diff, read the code around it,
+and check correctness, security, and whether it does what it is for: <one or two sentences on the
+intent, and the spec or plan path if there is one>. Cite file:line. Output a prioritized list
+(P1 must fix, P2 should fix), then end with exactly one line: 'VERDICT: SOLID' or 'VERDICT: REVISE'."
+cat "$OUT"; rm -f "$OUT"
 ```
+
+For a very large diff, write it to a file first (`git diff "$BASE_SHA"...HEAD > <file>` inside the
+repository) and name that file in the prompt instead of the command.
+
+`codex review --base <ref>` also exists, but the current CLI (0.171) refuses a custom prompt together
+with `--base`, `--commit` or `--uncommitted`, so it runs only its built-in review without the change's
+intent. Use it only as a quick extra pass, without a prompt:
+`timeout 3600 codex review --base "$BASE_SHA" -c model="gpt-6-astra" -c model_reasoning_effort="high" < /dev/null`.
 
 ## Triage the findings (single pass)
 
