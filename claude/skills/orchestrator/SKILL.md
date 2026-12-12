@@ -132,8 +132,11 @@ An executor message, an idle notice, a cron run or Stepan asking "как дел�
   or, if it is stuck for good, Blocked with the reason and a line for Stepan.
 - `vanished` (the session is gone or was never recorded): in `working` or `integrating` run
   `orch resume <task> "Продолжай с того места, где остановился"`; in a waiting phase nothing now, the next
-  `orch resume` with the answer or the ok brings the session back.
-- `blocked` (the session waits on a permission prompt despite the flag): into the report for Stepan.
+  `orch resume` with the answer or the ok brings the session back. With `session=-` (no session recorded and none
+  found by name) the executor was never launched or its record is lost: check the worktree and run
+  `orch start <task>`, not `orch resume`.
+- `blocked` (the session waits on a permission prompt in a working phase): into the report for Stepan. In a waiting
+  phase a blocked session is the normal wait for Stepan and has no flag.
 - `check-pr` (act only when `session=` in `orch status` is not `working`; while it is working, do nothing): read the
   PR status through the ADO MCP. Completed with `acceptance: before-merge`:
   `orch state <task> done merged=PR-<id>`. Completed with `acceptance: after-merge`:
@@ -142,8 +145,10 @@ An executor message, an idle notice, a cron run or Stepan asking "как дел�
 - `cleanup` (done, the executor's session has ended its turn, the task does not hold the lock, the worktree is still
   there): check the merge (`merge: push`: the `merged` commit is in `origin/<main_branch>`; `pr`: the PR is
   completed, a squash merge is fine). Then, from the main checkout, `git worktree remove --force <worktree>` (untracked
-  build output in a merged worktree is disposable), `git branch -D <branch>`, `claude-super rm <session>`, and give
-  the slot to the next task. Never remove a worktree without this flag.
+  build output in a merged worktree is disposable), `git branch -D <branch>`, `claude-super rm <session id>`, where the id is the `session:` field of
+  task.md (the short id), never the session name, and give the slot to the next task. Then, if the main checkout is on
+  `main_branch` and its tree is clean, `git -C <repo> pull --ff-only`; otherwise leave it and mention it in the
+  report. Never remove a worktree without this flag.
 - `tracker-pending`: make the tracker write named in `state.json`, then `orch state <task> keep tracker_pending=`.
 - Phase `waiting-owner` with `reason=question`: the question goes into the report for Stepan.
 - Phase `waiting-owner` with `reason=discuss`: tell Stepan `claude-super attach <session>`.

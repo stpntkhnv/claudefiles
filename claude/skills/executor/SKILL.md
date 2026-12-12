@@ -26,7 +26,7 @@ Below, `<task>` means the task folder path.
   tell the orchestrator anything.
 - `spec.md`, `plan.md`: where superpowers writes the spec and the plan of this task. Never `docs/superpowers/` in
   the worktree: the worktree is deleted after the merge.
-- `ledger.md`: append-only journal, each entry starts with date and time. Record the size decision and why,
+- `ledger.md`: append-only journal, each entry starts with date and time taken from `date '+%F %H:%M'`, never written from memory. Record the size decision and why,
   technical decisions, assumptions, permission denials, every push (commit and branch).
 - `questions.md`: blocking questions for Stepan when the tracker is not Linear or the mode is `аккуратно`.
 - `report.md`: the final report.
@@ -68,7 +68,9 @@ first).
 ## Size
 
 A small bugfix (1-2 files, clear cause): the light path, superpowers:systematic-debugging and
-superpowers:test-driven-development, no spec and no plan. Anything else: the full process. Write the choice and the
+superpowers:test-driven-development, no spec and no plan. After the fix and its test an independent review is
+required, however small the change: dispatch a fresh reviewer subagent on the diff, and run codex-review on the diff
+where that skill is installed. Write the review result to `ledger.md`. Anything else: the full process. Write the choice and the
 reason to `ledger.md`.
 
 ## Full process
@@ -102,7 +104,9 @@ For `acceptance: before-merge`.
 command and wait for its completion notice.
 
 1. `orch lock acquire <task> --wait 25`, then `orch state <task> integrating`. Exit 3: run "Возврат к main" from the
-   recipe first. Exit 1: the lock was busy for 25 minutes; message `<task-id>: замок занят` and run the command again.
+   recipe first. Exit 1: the lock was busy for 25 minutes; message `<task-id>: замок занят` and run the command again. Exit 2 (the
+   CLI failed, for example `claude agents` did not answer): run it again; after three exit 2 in a row write it to
+   `ledger.md` and treat it as a blocking question.
 2. `git fetch origin && git rebase origin/<main_branch>`. Resolve conflicts yourself.
 3. The gate. Red: "Возврат к main", `orch lock release <task>`, `orch state <task> working`, fix, back to step 1.
 4. "Установка из ветки", then `orch accept <task>`.
@@ -120,8 +124,8 @@ command and wait for its completion notice.
    merging exactly the tested code. If main moved, steps 2-4 run again and the ok still holds as long as you changed
    no code yourself. If you had to change code after the ok (a red gate, a failed acceptance), the ok is used up: you
    come back to step 5 and ask again.
-6. Merge. First `orch lock acquire <task> --wait 0` again; anything but exit 0 means the lock was lost: go back to
-   step 1.
+6. Merge. First `orch lock acquire <task> --wait 0` again. Exit 0: continue. Exit 3: run "Возврат к main" and go back to step 1. Anything
+   else: go back to step 1.
    - `merge: push`: `git push origin HEAD:<main_branch>`; write the commit to `ledger.md`.
    - `merge: pr`: create the PR with auto-complete as "Слияние" says; write its id to `ledger.md`.
 7. "Возврат к main" when the recipe wants the installed build to follow main, then `orch lock release <task>`. Only
