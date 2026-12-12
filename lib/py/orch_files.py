@@ -35,7 +35,7 @@ PROJECT_CHOICES = {
 }
 TASK_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]*')
 SLUG = re.compile(r'[a-z0-9][a-z0-9-]*')
-SCENARIO = re.compile(r'^##[ \t]+(\S+)', re.M)
+SCENARIO = re.compile(r'^##[ \t]+([СC]\d+)\b', re.M)
 
 
 class OrchError(Exception):
@@ -74,6 +74,8 @@ def split_front(text):
     if not text.startswith('---\n'):
         return {}, text
     end = text.find('\n---\n', 3)
+    if end < 0 and text.endswith('\n---'):
+        end = len(text) - 4
     if end < 0:
         raise OrchError('front matter is not closed')
     fields = {}
@@ -115,6 +117,14 @@ def project(project_dir):
     for key, choices in PROJECT_CHOICES.items():
         if merged[key] not in choices:
             raise OrchError(f"project.md {key} must be one of {', '.join(choices)}, not {merged[key]}")
+    if not re.fullmatch(r'[0-9]+', merged['max_executors']) or int(merged['max_executors']) < 1:
+        raise OrchError(f"project.md max_executors must be a positive integer, not {merged['max_executors']}")
+    try:
+        hours = float(merged['lock_stale_hours'])
+    except ValueError:
+        hours = 0.0
+    if not 0 < hours < float('inf'):
+        raise OrchError(f"project.md lock_stale_hours must be a positive number, not {merged['lock_stale_hours']}")
     merged['repo'] = str(Path(merged['repo']).expanduser().resolve())
     return merged
 

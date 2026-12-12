@@ -25,6 +25,10 @@ class FrontTests(unittest.TestCase):
     def test_no_front_matter(self):
         self.assertEqual(of.split_front('plain\n'), ({}, 'plain\n'))
 
+    def test_closing_line_at_the_end_of_the_text(self):
+        self.assertEqual(of.split_front('---\nid: x\n---'), ({'id': 'x'}, ''))
+        self.assertEqual(of.split_front('---\n---'), ({}, ''))
+
     def test_unclosed_front_matter_fails(self):
         with self.assertRaises(of.OrchError):
             of.split_front('---\nid: x\n')
@@ -72,6 +76,18 @@ class FolderTests(Folder):
             (self.project / 'project.md').write_text(f'---\n{header}\n---\n')
             with self.assertRaises(of.OrchError, msg=header):
                 of.project(self.project)
+
+    def test_numbers_in_the_recipe(self):
+        for header in ('max_executors: 0', 'max_executors: -1', 'max_executors: two', 'max_executors: 1.5',
+                       'lock_stale_hours: 0', 'lock_stale_hours: -2', 'lock_stale_hours: soon',
+                       'lock_stale_hours: nan', 'lock_stale_hours: inf'):
+            (self.project / 'project.md').write_text(f'---\nrepo: {self.base}\ntracker: none\n{header}\n---\n')
+            with self.assertRaises(of.OrchError, msg=header):
+                of.project(self.project)
+        (self.project / 'project.md').write_text(
+            f'---\nrepo: {self.base}\ntracker: none\nmax_executors: 4\nlock_stale_hours: 0.5\n---\n')
+        proj = of.project(self.project)
+        self.assertEqual((proj['max_executors'], proj['lock_stale_hours']), ('4', '0.5'))
 
     def test_locate(self):
         self.assertEqual(of.locate(self.task_dir), (self.project, self.task_dir))
@@ -174,6 +190,11 @@ class ScenarioTests(unittest.TestCase):
     def test_ids(self):
         text = '# Сценарии\n## С1 запись\nнажать\n### детали\n## С2 экспорт\nтекст\n'
         self.assertEqual(of.scenario_ids(text), ['С1', 'С2'])
+
+    def test_only_numbered_headings_are_scenarios(self):
+        text = '## Зачем\nпотому\n## Готово когда\nготово\n## С1 запись\nнажать\n## C2 latin\nтекст\n## С3\n'
+        self.assertEqual(of.scenario_ids(text), ['С1', 'C2', 'С3'])
+        self.assertEqual(of.scenario_ids('## Сценарии\n## С1x\n'), [])
 
     def test_repeated_id_fails(self):
         with self.assertRaises(of.OrchError):

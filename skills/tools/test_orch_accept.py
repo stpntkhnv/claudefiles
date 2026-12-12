@@ -5,6 +5,7 @@ import unittest
 from unittest import mock
 
 from orch_testkit import Sandbox, git
+import orch_accept
 
 PASS = {'passed': True, 'evidence': 'ok'}
 
@@ -102,6 +103,32 @@ class AcceptTests(Sandbox):
         self.assertIn('--chrome', args)
         self.assertEqual(args[args.index('--model') + 1], 'opus')
         self.assertIn('Рецепт проекта не описывает запуск приложения.', args[-1])
+
+    def test_accept_flags_may_not_touch_permissions(self):
+        task = self.two()
+        flags = ('--permission-mode bypassPermissions', '--permission-mode=bypassPermissions',
+                 '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions', '--settings {}',
+                 '--settings={}', '--permission-prompt-tool x', '--allowedTools Bash', '--allowed-tools=Bash',
+                 '--disallowedTools=Edit', '--disallowed-tools Edit')
+        for number, flag in enumerate(flags, start=1):
+            (self.project / 'project.md').write_text(
+                f'---\nrepo: {self.repo}\ntracker: none\naccept_flags: --chrome {flag}\n---\n')
+            with self.verdict([dict(PASS, id='С1'), dict(PASS, id='С2')]):
+                self.assertEqual(self.orch('accept', task), 2, flag)
+            self.assertIn('permissions', self.record(task, number)['error'], flag)
+        self.assertEqual(self.prints(), [])
+
+    def test_run_is_cut_after_25_minutes(self):
+        task = self.two()
+        seen = []
+        real = orch_accept.oc.run
+
+        def spy(args, cwd=None, timeout=120):
+            seen.append(timeout)
+            return real(args, cwd=cwd, timeout=timeout)
+        with self.verdict([dict(PASS, id='С1'), dict(PASS, id='С2')]), mock.patch.object(orch_accept.oc, 'run', spy):
+            self.assertEqual(self.orch('accept', task), 0, self.last_err)
+        self.assertEqual(seen, [1500])
 
     def test_unreadable_accept_flags_are_broken(self):
         (self.project / 'project.md').write_text(

@@ -8,7 +8,7 @@ import tempfile
 import orch_cli as oc
 import orch_files as of
 
-TIMEOUT = 3600
+TIMEOUT = 1500
 SCHEMA = {
     'type': 'object',
     'properties': {
@@ -28,6 +28,9 @@ SCHEMA = {
     'required': ['results'],
 }
 SETTINGS = {'permissions': {'denyInsteadOfPrompting': True}}
+PERMISSION_FLAGS = ('--permission-mode', '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions',
+                    '--settings', '--permission-prompt-tool', '--allowedTools', '--allowed-tools', '--disallowedTools',
+                    '--disallowed-tools')
 
 
 class Broken(Exception):
@@ -98,6 +101,9 @@ def accept(task_dir):
             flags = shlex.split(proj['accept_flags'])
         except ValueError as error:
             raise Broken(f'accept_flags cannot be parsed: {error}') from None
+        forbidden = [flag for flag in flags if flag.partition('=')[0] in PERMISSION_FLAGS]
+        if forbidden:
+            raise Broken(f"accept_flags may not change permissions: {', '.join(forbidden)}")
         args = ['-p', '--permission-mode', 'auto', '--settings', json.dumps(SETTINGS), '--output-format', 'json',
                 '--json-schema', json.dumps(SCHEMA), *flags, '--', prompt(project_body, scenarios)]
         completed = oc.run(args, cwd=run_dir, timeout=TIMEOUT)
