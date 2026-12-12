@@ -49,9 +49,21 @@ flags true; run
 [ "$("$h/.local/bin/orch")" = mine ] || fail "foreign wrapper overwritten"
 [ "$(cat "$h/.claude-super/skills/executor/SKILL.md")" = mine ] || fail "foreign skill overwritten"
 [ -f "$h/.claude-super/skills/orchestrator/.claudefiles" ] || fail "own skill skipped next to a foreign one"
+cmp -s "$rt/orch-acceptance.md" "$cf/claude/skills/executor/acceptance.md" || fail "acceptance skipped next to a foreign wrapper"
+grep -q 'skills/executor is not claudefiles-managed' "$h/setup.log" || fail "no warning about a foreign skill when on"
 flags false; run
 [ -e "$h/.local/bin/orch" ] || fail "foreign wrapper removed"
 [ -e "$h/.claude-super/skills/executor/SKILL.md" ] || fail "foreign skill removed"
+[ ! -e "$rt/orch-acceptance.md" ] || fail "acceptance left next to a foreign wrapper"
+grep -q 'skills/executor is not claudefiles-managed' "$h/setup.log" && fail "warns about a foreign skill when off"
+flags true; run
+printf '{"flags":{"profile_super":false,"context7":false,"linear":false,"kb":false}}' > "$h/.config/claudefiles/secrets.json"
+run
+[ "$("$h/.local/bin/orch")" = mine ] || fail "foreign wrapper touched after super went off"
+[ "$(cat "$h/.claude-super/skills/executor/SKILL.md")" = mine ] || fail "foreign skill touched after super went off"
+[ ! -e "$h/.claude-super/skills/orchestrator" ] || fail "own skill left next to a foreign wrapper after super went off"
+[ ! -e "$rt/orch-acceptance.md" ] || fail "acceptance left next to a foreign wrapper after super went off"
+grep -q 'skills/executor is not claudefiles-managed' "$h/setup.log" && fail "warns about a foreign skill when super is off"
 
 rm -rf "$h/.local/bin/orch" "$h/.claude-super/skills/executor"
 flags true; run
