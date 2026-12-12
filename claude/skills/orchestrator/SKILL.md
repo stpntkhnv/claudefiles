@@ -133,8 +133,10 @@ An executor message, an idle notice, a cron run or Stepan asking "как дел�
 - `vanished` (the session is gone or was never recorded): in `working` or `integrating` run
   `orch resume <task> "Продолжай с того места, где остановился"`; in a waiting phase nothing now, the next
   `orch resume` with the answer or the ok brings the session back. With `session=-` (no session recorded and none
-  found by name) the executor was never launched or its record is lost: check the worktree and run
-  `orch start <task>`, not `orch resume`.
+  found by name) the executor was never launched or its record is lost, and `orch resume` cannot help. In `working`
+  or `integrating`: check the worktree and run `orch start <task>`. In a waiting phase: keep waiting; once Stepan
+  answers, write the answer (or the ok) to the tracker or `questions.md` first, then `orch start <task>` (with
+  `--discuss` when the reason was `discuss`); the new executor reads the answer there.
 - `blocked` (the session waits on a permission prompt in a working phase): into the report for Stepan. In a waiting
   phase a blocked session is the normal wait for Stepan and has no flag.
 - `check-pr` (act only when `session=` in `orch status` is not `working`; while it is working, do nothing): read the
