@@ -1,10 +1,12 @@
 import json
 import os
+from pathlib import Path
 import re
+import stat
 import subprocess
 import time
 
-from orch_files import OrchError
+from orch_files import OrchError, atomic_write
 
 BACKGROUNDED = re.compile(r'backgrounded\s+·\s+([0-9a-f]+)')
 
@@ -81,3 +83,22 @@ def executor_settings(task_dir):
         'denyInsteadOfPrompting': True,
         'deny': [f'Edit(/{task_dir}/task.md)', f'Edit(/{task_dir}/scenarios.md)'],
     }})
+
+
+def trust(path):
+    target = Path(os.environ.get('ORCH_CONFIG_DIR') or Path.home() / '.claude-super') / '.claude.json'
+    try:
+        data, mode = json.loads(target.read_text()), stat.S_IMODE(target.stat().st_mode)
+    except FileNotFoundError:
+        data, mode = {}, 0o600
+    except ValueError:
+        raise OrchError(f'{target} is not valid JSON') from None
+    projects = data.setdefault('projects', {}) if isinstance(data, dict) else None
+    entry = projects.setdefault(str(path), {}) if isinstance(projects, dict) else None
+    if not isinstance(entry, dict):
+        raise OrchError(f'{target} has no usable projects map')
+    entry['hasTrustDialogAccepted'] = True
+    try:
+        atomic_write(target, json.dumps(data, ensure_ascii=False, indent=2), mode=mode)
+    except OSError as error:
+        raise OrchError(f'cannot write {target}: {error.strerror}') from None

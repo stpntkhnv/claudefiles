@@ -45,6 +45,8 @@ class AcceptTests(Sandbox):
         self.assertEqual(args[args.index('--permission-mode') + 1], 'auto')
         self.assertIn('results', json.loads(args[args.index('--json-schema') + 1])['properties'])
         self.assertTrue(json.loads(args[args.index('--settings') + 1])['permissions']['denyInsteadOfPrompting'])
+        self.assertEqual(args[-2], '--')
+        self.assertEqual(args.count('--'), 1)
         prompt = args[-1]
         self.assertIn('Ты приёмщик.', prompt)
         self.assertIn('Открой файл README.', prompt)

@@ -23,6 +23,9 @@ class StartTests(Sandbox):
         permissions = json.loads(args[args.index('--settings') + 1])['permissions']
         self.assertTrue(permissions['denyInsteadOfPrompting'])
         self.assertEqual(permissions['deny'], [f'Edit(/{task}/task.md)', f'Edit(/{task}/scenarios.md)'])
+        self.assertEqual(args[args.index('--add-dir') + 1], str(task))
+        self.assertEqual(args[-2], '--')
+        self.assertEqual(args.index('--'), len(args) - 2)
         self.assertIn(f'Task folder: {task}.', args[-1])
         self.assertIn('Orchestrator session: orch-demo.', args[-1])
         self.assertIn('Mode: погнали.', args[-1])
@@ -34,6 +37,35 @@ class StartTests(Sandbox):
         self.assertEqual((fields['branch'], fields['worktree']), ('feature/sts-1-add-thing', str(worktree)))
         self.assertEqual(self.last_out.strip(), session['id'])
         self.assertEqual(json.loads((task / 'state.json').read_text())['phase'], 'working')
+        trusted = json.loads((self.config / '.claude.json').read_text())
+        self.assertEqual(trusted, {'projects': {str(worktree): {'hasTrustDialogAccepted': True}}})
+
+    def test_trust_keeps_the_rest_of_the_config(self):
+        config = self.config / '.claude.json'
+        worktree = str(self.repo.parent / 'demo-sts-1')
+        config.write_text(json.dumps({'numStartups': 4, 'projects': {'/elsewhere': {'allowedTools': ['x']},
+                                                                     worktree: {'lastCost': 1}}}))
+        config.chmod(0o640)
+        self.assertEqual(self.orch('start', self.make_task()), 0, self.last_err)
+        data = json.loads(config.read_text())
+        self.assertEqual(data, {'numStartups': 4, 'projects': {
+            '/elsewhere': {'allowedTools': ['x']}, worktree: {'lastCost': 1, 'hasTrustDialogAccepted': True}}})
+        self.assertEqual(config.stat().st_mode & 0o777, 0o640)
+        self.assertEqual([p.name for p in self.config.iterdir()], ['.claude.json'])
+
+    def test_broken_config_stops_the_start(self):
+        (self.config / '.claude.json').write_text('{')
+        task = self.make_task()
+        self.assertEqual(self.orch('start', task), 2)
+        self.assertIn('.claude.json', self.last_err)
+        self.assertEqual(self.launches(), [])
+        self.assertFalse((task / 'state.json').exists())
+
+    def test_fake_takes_everything_after_double_dash_as_the_prompt(self):
+        short = oc.background(['--', '--name'], cwd=self.base)
+        self.assertEqual(oc.find(oc.agents(), sid=short)['name'], '--name')
+        self.assertEqual(oc.run(['-p', '--', '--bg']).returncode, 0)
+        self.assertEqual(self.prints()[-1]['args'], ['-p', '--', '--bg'])
 
     def test_discuss_start(self):
         task = self.make_task()
@@ -107,6 +139,7 @@ class ResumeTests(Sandbox):
         task = self.started()
         original = self.task_fields(task)
         self.set_state(original['session'], 'done')
+        (self.config / '.claude.json').unlink()
         self.assertEqual(self.orch('resume', task, 'Ответ Степана: да'), 0, self.last_err)
         self.assertEqual(self.calls()[-2:], [['stop', original['session']], ['rm', original['session']]])
         args = self.launches()[-1]['args']
@@ -114,9 +147,21 @@ class ResumeTests(Sandbox):
         self.assertEqual(args[args.index('--name') + 1], 'demo-sts-1')
         self.assertEqual(args[args.index('--permission-mode') + 1], 'auto')
         self.assertTrue(json.loads(args[args.index('--settings') + 1])['permissions']['denyInsteadOfPrompting'])
-        self.assertEqual(args[-1], 'Ответ Степана: да')
+        self.assertEqual(args[args.index('--add-dir') + 1], str(task))
+        self.assertEqual(args[-2:], ['--', 'Ответ Степана: да'])
         self.assertEqual(self.launches()[-1]['cwd'], original['worktree'])
         self.assertEqual(self.task_fields(task)['session'], original['session'])
+        trusted = json.loads((self.config / '.claude.json').read_text())
+        self.assertTrue(trusted['projects'][original['worktree']]['hasTrustDialogAccepted'])
+
+    def test_resume_text_is_never_an_option(self):
+        task = self.started()
+        self.set_state(self.task_fields(task)['session'], 'done')
+        text = '--settings={"permissions":{"denyInsteadOfPrompting":false}}'
+        self.assertEqual(self.orch('resume', task, '--', text), 0, self.last_err)
+        args = self.launches()[-1]['args']
+        self.assertEqual(args[-2:], ['--', text])
+        self.assertEqual(args.count('--'), 1)
 
     def test_resumes_a_working_session_without_a_process(self):
         task = self.started()

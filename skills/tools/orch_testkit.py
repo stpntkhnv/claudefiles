@@ -29,6 +29,8 @@ class Sandbox(unittest.TestCase):
         self.base = Path(temp.name).resolve()
         self.fake = self.base / 'fake'
         self.fake.mkdir()
+        self.config = self.base / 'config'
+        self.config.mkdir()
         claude = self.base / 'bin' / 'claude'
         claude.parent.mkdir()
         claude.write_text(f'#!/usr/bin/env bash\nexec {sys.executable} {FAKE} {self.base}/store.json '
@@ -37,6 +39,7 @@ class Sandbox(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {'ORCH_CLAUDE': str(claude), 'CLAUDE_FAKE_STRICT': '1',
                                                'XDG_STATE_HOME': str(self.base / 'state'),
                                                'ORCH_LOCK_POLL': '0.05', 'CLAUDE_PID': '',
+                                               'ORCH_CONFIG_DIR': str(self.config),
                                                'CLAUDE_CODE_SESSION_ID': ''})
         patcher.start()
         self.addCleanup(patcher.stop)

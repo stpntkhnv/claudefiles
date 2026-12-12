@@ -52,6 +52,11 @@ def launch_prompt(task_dir, names, proj, start):
             f"Mode: {proj['mode']}. Start: {start}.")
 
 
+def executor_options(task_dir, names):
+    return ['--name', names['session'], '--permission-mode', 'auto', '--settings', oc.executor_settings(task_dir),
+            '--add-dir', str(task_dir)]
+
+
 def cmd_start(args):
     project_dir, task_dir = task_folder(args.task)
     proj = of.project(project_dir)
@@ -66,8 +71,8 @@ def cmd_start(args):
     else:
         of.write_state(task_dir, 'working', [])
     try:
-        short = oc.background(['--name', names['session'], '--permission-mode', 'auto',
-                               '--settings', oc.executor_settings(task_dir),
+        oc.trust(names['worktree'])
+        short = oc.background([*executor_options(task_dir, names), '--',
                                launch_prompt(task_dir, names, proj, 'discuss' if args.discuss else 'auto')],
                               cwd=names['worktree'])
     except of.OrchError:
@@ -101,9 +106,10 @@ def cmd_resume(args):
         raise of.OrchError(f'worktree {worktree} is missing')
     if oc.state_of(oc.find(listing, sid=fields['session_uuid'])) == 'working':
         raise of.OrchError(f"session {fields['session']} is working: message it or wait")
+    oc.trust(worktree)
     oc.forget(fields['session'])
-    short = oc.background(['--resume', fields['session_uuid'], '--name', names['session'], '--permission-mode',
-                           'auto', '--settings', oc.executor_settings(task_dir), args.text], cwd=worktree)
+    short = oc.background(['--resume', fields['session_uuid'], *executor_options(task_dir, names), '--', args.text],
+                          cwd=worktree)
     if short != fields['session']:
         fields.update(session=short, session_uuid=oc.session_uuid(short))
         of.write_task(task_dir, fields, body)

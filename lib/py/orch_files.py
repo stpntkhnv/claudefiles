@@ -54,11 +54,13 @@ def read(path):
         raise OrchError(f'{path} not found') from None
 
 
-def atomic_write(path, data):
+def atomic_write(path, data, mode=None):
     path = Path(path)
     fd, temp = tempfile.mkstemp(dir=path.parent, prefix=f'.{path.name}.')
     try:
         with os.fdopen(fd, 'w') as handle:
+            if mode is not None:
+                os.fchmod(handle.fileno(), mode)
             handle.write(data)
         os.replace(temp, path)
     except BaseException:

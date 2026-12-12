@@ -102,13 +102,14 @@ def launch_background(rest):
         print("Workspace not trusted.", file=sys.stderr)
         sys.exit(1)
     items = sessions()
-    resumed = rest[rest.index("--resume") + 1] if "--resume" in rest else None
+    options = rest[:rest.index("--")] if "--" in rest else rest
+    resumed = options[options.index("--resume") + 1] if "--resume" in options else None
     if resumed and not any(resumed in (s["id"], s["sessionId"]) for s in items):
         short, uid = resumed[:8], resumed
     else:
         short = "%08x" % (len(lines("launches.jsonl")) + 0xa0)
         uid = short + "-0000-4000-8000-000000000000"
-    name = rest[rest.index("--name") + 1] if "--name" in rest else rest[-1][:40]
+    name = options[options.index("--name") + 1] if "--name" in options else rest[-1][:40]
     items.append({"id": short, "sessionId": uid, "name": name, "kind": "background", "cwd": os.getcwd(),
                   "state": "working", "pid": os.getpid()})
     keep_sessions(items)
@@ -144,12 +145,15 @@ def print_mode():
 
 
 a = args + ["", "", "", ""]
+options = args[:args.index("--")] if "--" in args else args
 if os.environ.get("CLAUDE_FAKE_HANG") and a[1] == os.environ["CLAUDE_FAKE_HANG"]:
     time.sleep(600)
 if a[0] == "--version":
     print(os.environ.get("CLAUDE_FAKE_VERSION", "2.1.329") + " (Claude Code)")
-elif "--bg" in args:
-    launch_background([x for x in args if x != "--bg"])
+elif "--bg" in options:
+    rest = list(args)
+    rest.remove("--bg")
+    launch_background(rest)
 elif a[0] in ("-p", "--print"):
     print_mode()
 elif a[0] == "agents":

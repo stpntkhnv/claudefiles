@@ -99,7 +99,7 @@ def accept(task_dir):
         except ValueError as error:
             raise Broken(f'accept_flags cannot be parsed: {error}') from None
         args = ['-p', '--permission-mode', 'auto', '--settings', json.dumps(SETTINGS), '--output-format', 'json',
-                '--json-schema', json.dumps(SCHEMA), *flags, prompt(project_body, scenarios)]
+                '--json-schema', json.dumps(SCHEMA), *flags, '--', prompt(project_body, scenarios)]
         completed = oc.run(args, cwd=run_dir, timeout=TIMEOUT)
         if completed.returncode != 0:
             raise Broken(f'claude -p exited with {completed.returncode}: {completed.stderr.strip()[:500]}')
