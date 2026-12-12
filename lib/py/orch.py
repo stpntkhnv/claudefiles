@@ -7,6 +7,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import orch_accept
 import orch_cli as oc
 import orch_files as of
 import orch_lock as ol
@@ -193,6 +194,13 @@ def cmd_lock(args):
     return code
 
 
+def cmd_accept(args):
+    _, task_dir = task_folder(args.task)
+    code, message = orch_accept.accept(task_dir)
+    print(message)
+    return code
+
+
 def parser():
     root = argparse.ArgumentParser(prog='orch')
     sub = root.add_subparsers(dest='command', required=True)
@@ -214,10 +222,13 @@ def parser():
     lock.add_argument('--wait', type=float, default=60)
     lock.add_argument('--dirty', action='store_true')
     lock.add_argument('--force', action='store_true')
+    accept = sub.add_parser('accept')
+    accept.add_argument('task')
     return root
 
 
-COMMANDS = {'start': cmd_start, 'resume': cmd_resume, 'state': cmd_state, 'status': cmd_status, 'lock': cmd_lock}
+COMMANDS = {'start': cmd_start, 'resume': cmd_resume, 'state': cmd_state, 'status': cmd_status, 'lock': cmd_lock,
+            'accept': cmd_accept}
 
 
 def main(argv=None):
