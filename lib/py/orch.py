@@ -119,13 +119,14 @@ def cmd_state(args):
 
 ACTIVE = ('working', 'integrating')
 SETTLED = ('done', 'failed')
+ENDED = ('done', 'failed', 'stopped')
 
 
 def task_flags(phase, session, fields, state, lock_task):
     found = []
-    if phase in ACTIVE and session == 'done':
+    if phase in ACTIVE and session in ENDED:
         found.append('stopped')
-    if phase not in SETTLED and phase != 'new' and session == 'missing':
+    if phase not in SETTLED and phase != 'new' and session in ('missing', '-'):
         found.append('vanished')
     if session == 'blocked':
         found.append('blocked')

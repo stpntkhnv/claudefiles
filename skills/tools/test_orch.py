@@ -6,6 +6,7 @@ import unittest
 from unittest import mock
 
 from orch_testkit import Sandbox, git
+import orch_cli as oc
 
 
 class StartTests(Sandbox):
@@ -29,6 +30,7 @@ class StartTests(Sandbox):
         fields = self.task_fields(task)
         session = self.sessions()[-1]
         self.assertEqual((fields['session'], fields['session_uuid']), (session['id'], session['sessionId']))
+        self.assertEqual((session['state'], type(session['pid'])), ('working', int))
         self.assertEqual((fields['branch'], fields['worktree']), ('feature/sts-1-add-thing', str(worktree)))
         self.assertEqual(self.last_out.strip(), session['id'])
         self.assertEqual(json.loads((task / 'state.json').read_text())['phase'], 'working')
@@ -116,6 +118,11 @@ class ResumeTests(Sandbox):
         self.assertEqual(self.launches()[-1]['cwd'], original['worktree'])
         self.assertEqual(self.task_fields(task)['session'], original['session'])
 
+    def test_resumes_a_working_session_without_a_process(self):
+        task = self.started()
+        self.set_state(self.task_fields(task)['session'], 'working', alive=False)
+        self.assertEqual(self.orch('resume', task, 'продолжай'), 0, self.last_err)
+
     def test_resumes_a_vanished_session(self):
         task = self.started()
         session = self.task_fields(task)['session']
@@ -196,6 +203,28 @@ class StatusTests(Sandbox):
         self.assertIn('STS-10 phase=working session=working flags=-\n', out)
         self.assertTrue(out.endswith('lock: free\n'))
 
+    def test_dead_sessions(self):
+        _, failed = self.start('STS-1', 'a')
+        self.set_state(failed, 'failed', alive=False)
+        _, stopped = self.start('STS-2', 'b')
+        oc.run(['stop', stopped])
+        _, gone = self.start('STS-3', 'c')
+        self.set_state(gone, 'working', alive=False)
+        integrating, blocked = self.start('STS-4', 'd')
+        self.orch('state', integrating, 'integrating')
+        self.set_state(blocked, 'blocked', alive=False)
+        _, done = self.start('STS-5', 'e')
+        self.set_state(done, 'done')
+        never = self.make_task('STS-6', 'f')
+        self.orch('state', never, 'working')
+        out = self.output('status', self.project)
+        self.assertIn('STS-1 phase=working session=failed flags=stopped\n', out)
+        self.assertIn('STS-2 phase=working session=stopped flags=stopped\n', out)
+        self.assertIn('STS-3 phase=working session=stopped flags=stopped\n', out)
+        self.assertIn('STS-4 phase=integrating session=stopped flags=stopped\n', out)
+        self.assertIn('STS-5 phase=working session=done flags=stopped\n', out)
+        self.assertIn('STS-6 phase=working session=- flags=vanished\n', out)
+
     def test_no_cleanup_while_the_task_holds_the_lock(self):
         task, session = self.start('STS-1', 'a')
         self.orch('state', task, 'done', 'merged=abc')
@@ -209,6 +238,16 @@ class StatusTests(Sandbox):
 
     def test_status_of_an_empty_project(self):
         self.assertEqual(self.output('status', self.project), 'lock: free\n')
+
+
+class SessionStateTests(unittest.TestCase):
+    def test_state_of(self):
+        cases = ((None, 'missing'), ({'state': 'working', 'pid': 7}, 'working'), ({'state': 'working'}, 'stopped'),
+                 ({'state': 'blocked', 'pid': 7}, 'blocked'), ({'state': 'blocked'}, 'stopped'),
+                 ({'state': 'done', 'pid': 7}, 'done'), ({'state': 'done'}, 'done'), ({'status': 'failed'}, 'failed'),
+                 ({'status': 'working'}, 'stopped'), ({'state': 'stopped'}, 'stopped'))
+        for entry, expected in cases:
+            self.assertEqual(oc.state_of(entry), expected, entry)
 
 
 class LockCommandTests(Sandbox):

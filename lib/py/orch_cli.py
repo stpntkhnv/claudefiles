@@ -45,7 +45,10 @@ def find(listing, name=None, sid=None):
 def state_of(entry):
     if entry is None:
         return 'missing'
-    return entry.get('state') or entry.get('status') or 'unknown'
+    state = entry.get('state') or entry.get('status') or 'unknown'
+    if not entry.get('pid') and state in ('working', 'blocked'):
+        return 'stopped'
+    return state
 
 
 def background(args, cwd):

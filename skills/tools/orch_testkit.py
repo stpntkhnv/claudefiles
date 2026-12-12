@@ -95,9 +95,15 @@ class Sandbox(unittest.TestCase):
     def edit_sessions(self, change):
         (self.fake / 'sessions.json').write_text(json.dumps({'sessions': change(self.sessions())}))
 
-    def set_state(self, short, state):
-        self.edit_sessions(lambda items: [dict(item, state=state) if item['id'] == short else item
-                                          for item in items])
+    def set_state(self, short, state, alive=True):
+        def change(item):
+            if item['id'] != short:
+                return item
+            item = dict(item, state=state)
+            if not alive:
+                item.pop('pid', None)
+            return item
+        self.edit_sessions(lambda items: [change(item) for item in items])
 
     def drop_session(self, short):
         self.edit_sessions(lambda items: [item for item in items if item['id'] != short])

@@ -110,7 +110,7 @@ def launch_background(rest):
         uid = short + "-0000-4000-8000-000000000000"
     name = rest[rest.index("--name") + 1] if "--name" in rest else rest[-1][:40]
     items.append({"id": short, "sessionId": uid, "name": name, "kind": "background", "cwd": os.getcwd(),
-                  "state": "working"})
+                  "state": "working", "pid": os.getpid()})
     keep_sessions(items)
     print("Starting background service…")
     print("backgrounded · %s · %s" % (short, name))
@@ -125,7 +125,8 @@ def session_command(command, target):
         sys.exit(1)
     if command == "stop":
         for s in match:
-            s["state"] = "done"
+            s["state"] = "stopped"
+            s.pop("pid", None)
     elif os.environ.get("CLAUDE_FAKE_RM_FAILS") == "1":
         sys.exit(1)
     else:
