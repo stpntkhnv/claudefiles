@@ -143,6 +143,10 @@ def session_lookup(listing):
     return lambda sid: oc.state_of(oc.find(listing, sid=sid))
 
 
+def live_lookup(sid):
+    return oc.state_of(oc.find(oc.agents(), sid=sid))
+
+
 def task_session(listing, proj, fields):
     sid = fields.get('session_uuid') or fields.get('session')
     if sid:
@@ -186,7 +190,8 @@ def cmd_lock(args):
         if task_dir is None:
             raise of.OrchError('orch lock acquire needs a task folder')
         fields, _ = of.task(task_dir)
-        code, message = ol.acquire(repo, fields['id'], args.wait, poll=float(os.environ.get('ORCH_LOCK_POLL', '15')))
+        code, message = ol.acquire(repo, fields['id'], args.wait, poll=float(os.environ.get('ORCH_LOCK_POLL', '15')),
+                                   session_state=live_lookup)
     else:
         lookup = session_lookup(oc.agents()) if args.force else None
         code, message = ol.release(repo, dirty=args.dirty, force=args.force, session_state=lookup)

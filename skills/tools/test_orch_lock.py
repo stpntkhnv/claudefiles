@@ -96,6 +96,59 @@ class LockTests(unittest.TestCase):
         with self.holder(self.b):
             self.assertEqual(ol.acquire('demo', 'STS-2', 0)[0], 3)
 
+    def test_resumed_session_keeps_the_lock_and_restores(self):
+        with self.holder(self.a, session='sA'):
+            self.assertEqual(ol.acquire('demo', 'STS-1', 0)[0], 0)
+        self.a.kill()
+        self.a.wait()
+        resumed = self.process()
+        with self.holder(resumed, session='sA'):
+            self.assertEqual(ol.acquire('demo', 'STS-1', 0)[0], 3)
+        lease = self.lease()
+        self.assertEqual((lease['pid'], lease['session'], lease['dirty']), (resumed.pid, 'sA', False))
+        with self.holder(self.b, session='sB'):
+            self.assertEqual(ol.acquire('demo', 'STS-2', 0, session_state=lambda sid: 'stopped')[0], 1)
+        with self.holder(resumed, session='sA'):
+            self.assertEqual(ol.acquire('demo', 'STS-1', 0)[0], 0)
+            self.assertEqual(ol.release('demo')[0], 0)
+        self.assertFalse(ol.lease_path('demo').exists())
+
+    def test_same_session_releases_after_a_process_change(self):
+        with self.holder(self.a, session='sA'):
+            ol.acquire('demo', 'STS-1', 0)
+        self.a.kill()
+        self.a.wait()
+        with self.holder(self.b, session='sA'):
+            self.assertEqual(ol.release('demo')[0], 0)
+
+    def test_working_session_holds_without_its_process(self):
+        with self.holder(self.a, session='sA'):
+            ol.acquire('demo', 'STS-1', 0)
+        self.a.kill()
+        self.a.wait()
+        asked = []
+        working = lambda sid: asked.append(sid) or 'working'
+        with self.holder(self.b, session='sB'):
+            self.assertEqual(ol.acquire('demo', 'STS-2', 0, session_state=working)[0], 1)
+        self.assertEqual(asked, ['sA'])
+        self.assertNotIn('holder-dead', ol.describe('demo', '2', working))
+        self.assertIn('holder-dead', ol.describe('demo', '2', lambda sid: 'stopped'))
+        with self.holder(self.b, session='sB'):
+            self.assertEqual(ol.acquire('demo', 'STS-2', 0, session_state=lambda sid: 'stopped')[0], 3)
+
+    def test_live_holder_is_not_asked_about_its_session(self):
+        with self.holder(self.a, session='sA'):
+            ol.acquire('demo', 'STS-1', 0)
+        with self.holder(self.b, session='sB'):
+            self.assertEqual(ol.acquire('demo', 'STS-2', 0, session_state=lambda sid: 1 / 0)[0], 1)
+
+    def test_other_session_in_the_same_process_is_another_holder(self):
+        with self.holder(self.a, session='sA'):
+            ol.acquire('demo', 'STS-1', 0)
+        with self.holder(self.a, session='sB'):
+            self.assertEqual(ol.acquire('demo', 'STS-2', 0)[0], 1)
+            self.assertEqual(ol.release('demo')[0], 1)
+
     def test_without_claude_pid_fails(self):
         with mock.patch.dict(os.environ, {'CLAUDE_PID': ''}):
             with self.assertRaises(of.OrchError):
@@ -114,7 +167,7 @@ class LockTests(unittest.TestCase):
         self.assertIn('stale', ol.describe('demo', '2', working))
         self.a.kill()
         self.a.wait()
-        self.assertIn('holder-dead', ol.describe('demo', '2', working))
+        self.assertIn('holder-dead', ol.describe('demo', '2', lambda sid: 'stopped'))
         with self.holder(self.b):
             ol.acquire('demo', 'STS-2', 0)
             ol.release('demo', dirty=True)

@@ -52,7 +52,15 @@ def alive(lease):
     return lease.get('pid') is not None and start_time(lease['pid']) == lease.get('started')
 
 
+def held(lease, session_state):
+    if alive(lease):
+        return True
+    return bool(lease.get('session')) and session_state is not None and session_state(lease['session']) == 'working'
+
+
 def same(lease, holder):
+    if lease.get('session') and holder.get('session'):
+        return lease['session'] == holder['session']
     return lease.get('pid') == holder['pid'] and lease.get('started') == holder['started']
 
 
@@ -60,15 +68,18 @@ def marker(lease):
     return {'pid': None, 'task': lease.get('task'), 'since': int(time.time()), 'dirty': True}
 
 
-def acquire(repo, task, wait_minutes, poll=15.0):
+def acquire(repo, task, wait_minutes, poll=15.0, session_state=None):
     holder = current_holder()
     deadline = time.monotonic() + float(wait_minutes) * 60
     while True:
         with guarded(repo) as path:
             lease = load(path)
-            if lease is not None and alive(lease) and same(lease, holder):
-                return 0, 'already held by this session'
-            if lease is None or not alive(lease):
+            if lease is not None and lease.get('pid') is not None and same(lease, holder):
+                if alive(lease):
+                    return 0, 'already held by this session'
+                save(path, {**lease, 'pid': holder['pid'], 'started': holder['started'], 'dirty': False})
+                return 3, 'held by this session before a restart: run the recipe restore to main first'
+            if lease is None or not held(lease, session_state):
                 save(path, {**holder, 'task': task, 'since': int(time.time()), 'dirty': False})
                 if lease is None:
                     return 0, 'acquired'
@@ -107,7 +118,7 @@ def describe(repo, stale_hours, session_state):
         return f"lock: free dirty task={lease.get('task')}"
     age = int((time.time() - lease.get('since', 0)) / 60)
     flags = []
-    if not alive(lease):
+    if not held(lease, session_state):
         flags.append('holder-dead')
     elif lease.get('session') and session_state(lease['session']) != 'working':
         flags.append('holder-stopped')

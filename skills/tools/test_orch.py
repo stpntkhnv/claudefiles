@@ -231,6 +231,23 @@ class LockCommandTests(Sandbox):
         self.assertEqual(self.orch('lock', 'release', self.project, '--force'), 0, self.last_err)
         self.assertIn('lock: free dirty', self.output('lock', 'status', self.project))
 
+    def test_acquire_counts_a_working_session_as_the_holder(self):
+        task = self.make_task()
+        first = subprocess.Popen(['sleep', '300'])
+        with mock.patch.dict(os.environ, {'CLAUDE_PID': str(first.pid), 'CLAUDE_CODE_SESSION_ID': 'sess-a'}):
+            self.assertEqual(self.orch('lock', 'acquire', task, '--wait', '0'), 0, self.last_err)
+        first.kill()
+        first.wait()
+        self.edit_sessions(lambda items: items + [{'id': 'sess-a', 'sessionId': 'sess-a', 'name': 'demo-sts-1',
+                                                   'kind': 'background', 'state': 'working', 'pid': 1}])
+        other = subprocess.Popen(['sleep', '300'])
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
+        with mock.patch.dict(os.environ, {'CLAUDE_PID': str(other.pid), 'CLAUDE_CODE_SESSION_ID': 'sess-b'}):
+            self.assertEqual(self.orch('lock', 'acquire', task, '--wait', '0'), 1, self.last_err)
+            self.set_state('sess-a', 'done')
+            self.assertEqual(self.orch('lock', 'acquire', task, '--wait', '0'), 3, self.last_err)
+
     def test_acquire_needs_a_task_folder(self):
         self.assertEqual(self.orch('lock', 'acquire', self.project), 2)
 
