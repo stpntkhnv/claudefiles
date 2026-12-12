@@ -80,11 +80,81 @@ def add_market(src):
     return name
 
 
+SESSIONS = os.path.join(state, "sessions.json")
+
+
+def sessions():
+    return load(SESSIONS).get("sessions", [])
+
+
+def keep_sessions(items):
+    save(SESSIONS, {"sessions": items})
+
+
+def journal(name, entry):
+    with open(os.path.join(state, name), "a") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def launch_background(rest):
+    journal("launches.jsonl", {"args": rest, "cwd": os.getcwd()})
+    if os.environ.get("CLAUDE_FAKE_BG_FAIL") == "1":
+        print("Workspace not trusted.", file=sys.stderr)
+        sys.exit(1)
+    items = sessions()
+    resumed = rest[rest.index("--resume") + 1] if "--resume" in rest else None
+    if resumed and not any(resumed in (s["id"], s["sessionId"]) for s in items):
+        short, uid = resumed[:8], resumed
+    else:
+        short = "%08x" % (len(lines("launches.jsonl")) + 0xa0)
+        uid = short + "-0000-4000-8000-000000000000"
+    name = rest[rest.index("--name") + 1] if "--name" in rest else rest[-1][:40]
+    items.append({"id": short, "sessionId": uid, "name": name, "kind": "background", "cwd": os.getcwd(),
+                  "state": "working"})
+    keep_sessions(items)
+    print("Starting background service…")
+    print("backgrounded · %s · %s" % (short, name))
+
+
+def session_command(command, target):
+    journal("calls.jsonl", [command, target])
+    items = sessions()
+    match = [s for s in items if target in (s["id"], s["sessionId"])]
+    if not match:
+        print("no session " + target, file=sys.stderr)
+        sys.exit(1)
+    if command == "stop":
+        for s in match:
+            s["state"] = "done"
+    elif os.environ.get("CLAUDE_FAKE_RM_FAILS") == "1":
+        sys.exit(1)
+    else:
+        items = [s for s in items if s not in match]
+    keep_sessions(items)
+
+
+def print_mode():
+    journal("prints.jsonl", {"args": args, "cwd": os.getcwd()})
+    path = os.environ.get("CLAUDE_FAKE_PRINT")
+    if path:
+        with open(path) as f:
+            sys.stdout.write(f.read())
+    sys.exit(int(os.environ.get("CLAUDE_FAKE_PRINT_RC", "0")))
+
+
 a = args + ["", "", "", ""]
 if os.environ.get("CLAUDE_FAKE_HANG") and a[1] == os.environ["CLAUDE_FAKE_HANG"]:
     time.sleep(600)
 if a[0] == "--version":
     print(os.environ.get("CLAUDE_FAKE_VERSION", "2.1.329") + " (Claude Code)")
+elif "--bg" in args:
+    launch_background([x for x in args if x != "--bg"])
+elif a[0] in ("-p", "--print"):
+    print_mode()
+elif a[0] == "agents":
+    print(json.dumps(sessions()))
+elif a[0] in ("stop", "rm"):
+    session_command(a[0], a[1])
 elif a[0] == "plugin" and a[1] == "list":
     installed = [] if os.environ.get("CLAUDE_FAKE_NO_PLUGINS") == "1" else lines("plugins")
     if "--json" in args:
@@ -135,4 +205,7 @@ elif a[0] == "mcp" and a[1] == "get":
         print(f"No MCP server found with name: {a[2]}")
         sys.exit(1)
     print(f"{a[2]}:\n  Scope: {scope}\n  Status: {status()}")
+elif os.environ.get("CLAUDE_FAKE_STRICT") == "1":
+    print("fakeclaude: unsupported call: " + " ".join(args), file=sys.stderr)
+    sys.exit(2)
 sys.exit(0)
