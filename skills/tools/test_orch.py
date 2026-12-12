@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+from pathlib import Path
 import subprocess
 import unittest
 from unittest import mock
@@ -97,6 +98,13 @@ class StartTests(Sandbox):
             'origin/main')
         self.assertEqual(self.orch('start', other), 2)
         self.assertIn('not feature/sts-2-other', self.last_err)
+
+    def test_refuses_a_foreign_repository_at_the_worktree_path(self):
+        task = self.make_task()
+        self.independent(self.repo.parent / 'demo-sts-1', 'feature/sts-1-add-thing')
+        self.assertEqual(self.orch('start', task), 2)
+        self.assertIn('not a worktree of', self.last_err)
+        self.assertEqual(self.launches(), [])
 
     def test_reuses_existing_branch_without_worktree(self):
         task = self.make_task()
@@ -201,6 +209,19 @@ class ResumeTests(Sandbox):
         fields = self.task_fields(task)
         self.assertEqual((fields['session'], fields['session_uuid']), (original['session'], original['session_uuid']))
         self.assertEqual((fields['worktree'], fields['branch']), (original['worktree'], original['branch']))
+
+    def test_refuses_a_foreign_repository_or_branch(self):
+        task = self.started()
+        fields = self.task_fields(task)
+        self.set_state(fields['session'], 'done')
+        git(fields['worktree'], 'checkout', '--quiet', '-b', 'feature/elsewhere')
+        self.assertEqual(self.orch('resume', task, 'x'), 2)
+        self.assertIn('not feature/sts-1-add-thing', self.last_err)
+        git(self.repo, 'worktree', 'remove', '--force', fields['worktree'])
+        self.independent(Path(fields['worktree']), fields['branch'])
+        self.assertEqual(self.orch('resume', task, 'x'), 2)
+        self.assertIn('not a worktree of', self.last_err)
+        self.assertEqual(len(self.launches()), 1)
 
     def test_needs_a_session_and_a_worktree(self):
         task = self.make_task()

@@ -58,6 +58,13 @@ class Sandbox(unittest.TestCase):
         (self.project / 'project.md').write_text(
             f'---\nrepo: {self.repo}\ntracker: none\n---\n## Приёмка\nОткрой файл README.\n')
 
+    def independent(self, path, branch):
+        path.mkdir(parents=True)
+        git(path, 'init', '--quiet', f'--initial-branch={branch}')
+        (path / 'README').write_text('other\n')
+        git(path, 'add', 'README')
+        git(path, 'commit', '--quiet', '-m', 'other')
+
     def make_task(self, tid='STS-1', slug='add-thing', kind='feature', scenarios='## С1 файл\nREADME на месте.\n'):
         folder = self.project / 'tasks' / tid
         folder.mkdir()

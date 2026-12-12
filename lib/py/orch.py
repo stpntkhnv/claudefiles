@@ -26,13 +26,28 @@ def branch_exists(repo, branch):
                           capture_output=True, stdin=subprocess.DEVNULL).returncode == 0
 
 
+def common_dir(path):
+    return os.path.realpath(git(path, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
+
+
+def check_worktree(repo, path, branch):
+    expected = common_dir(repo)
+    try:
+        actual = common_dir(path)
+    except of.OrchError:
+        actual = None
+    if actual != expected:
+        raise of.OrchError(f'{path} is not a worktree of {repo}')
+    current = git(path, 'rev-parse', '--abbrev-ref', 'HEAD')
+    if current != branch:
+        raise of.OrchError(f'{path} is on {current}, not {branch}')
+
+
 def ensure_worktree(proj, names):
     repo, path, branch, main = proj['repo'], Path(names['worktree']), names['branch'], proj['main_branch']
     git(repo, 'fetch', '--quiet', 'origin', main)
     if path.exists():
-        current = git(path, 'rev-parse', '--abbrev-ref', 'HEAD')
-        if current != branch:
-            raise of.OrchError(f'{path} is on {current}, not {branch}')
+        check_worktree(repo, path, branch)
         return
     if branch_exists(repo, branch):
         git(repo, 'worktree', 'add', '--quiet', str(path), branch)
@@ -104,6 +119,7 @@ def cmd_resume(args):
     worktree = fields.get('worktree', '')
     if not worktree or not Path(worktree).is_dir():
         raise of.OrchError(f'worktree {worktree} is missing')
+    check_worktree(proj['repo'], worktree, fields.get('branch') or names['branch'])
     if oc.state_of(oc.find(listing, sid=fields['session_uuid'])) == 'working':
         raise of.OrchError(f"session {fields['session']} is working: message it or wait")
     oc.trust(worktree)
