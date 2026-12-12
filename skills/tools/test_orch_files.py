@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
+import fcntl
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -129,6 +131,38 @@ class StateTests(Folder):
         of.write_state(self.task_dir, 'done', ['merged=def456', 'tracker_pending='], now=3)
         self.assertEqual(of.read_state(self.task_dir), {'phase': 'done', 'since': 3, 'tested': 'abc123',
                                                         'merged': 'def456'})
+
+    def test_keep_changes_only_optional_fields(self):
+        of.write_state(self.task_dir, 'done', ['merged=x', 'tracker_pending=Done'], now=5)
+        self.assertEqual(of.write_state(self.task_dir, 'keep', ['tracker_pending='], now=9),
+                         {'phase': 'done', 'since': 5, 'merged': 'x'})
+        of.write_state(self.task_dir, 'pr-pending', ['pr=42'], now=10)
+        of.write_state(self.task_dir, 'keep', ['tracker_pending=In Review', 'tested=abc'], now=11)
+        self.assertEqual(of.read_state(self.task_dir), {'phase': 'pr-pending', 'since': 10, 'pr': '42',
+                                                        'tracker_pending': 'In Review', 'tested': 'abc'})
+        of.write_state(self.task_dir, 'waiting-owner', ['reason=question'], now=12)
+        self.assertEqual(of.write_state(self.task_dir, 'keep', [])['reason'], 'question')
+
+    def test_keep_needs_a_state_and_takes_no_phase_fields(self):
+        with self.assertRaises(of.OrchError):
+            of.write_state(self.task_dir, 'keep', ['tracker_pending='])
+        self.assertIsNone(of.read_state(self.task_dir))
+        of.write_state(self.task_dir, 'done', ['merged=x'], now=5)
+        with self.assertRaises(of.OrchError):
+            of.write_state(self.task_dir, 'keep', ['merged=y'])
+        self.assertEqual(of.read_state(self.task_dir)['merged'], 'x')
+
+    def test_writers_wait_for_each_other(self):
+        of.write_state(self.task_dir, 'working', [], now=1)
+        with open(self.task_dir / '.state.lock', 'a') as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            writer = threading.Thread(target=of.write_state, args=(self.task_dir, 'keep', ['tested=abc']))
+            writer.start()
+            writer.join(0.3)
+            self.assertTrue(writer.is_alive())
+            self.assertNotIn('tested', of.read_state(self.task_dir))
+        writer.join(5)
+        self.assertEqual(of.read_state(self.task_dir)['tested'], 'abc')
 
     def test_broken_state_file_fails(self):
         (self.task_dir / 'state.json').write_text('{')

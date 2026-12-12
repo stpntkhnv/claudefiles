@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -161,32 +163,49 @@ def read_state(task_dir):
         raise OrchError(f'{path} is not valid JSON') from None
 
 
+@contextmanager
+def state_lock(task_dir):
+    with open(Path(task_dir) / '.state.lock', 'a') as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
 def write_state(task_dir, phase, pairs, now=None):
-    if phase not in PHASES:
-        raise OrchError(f"unknown phase {phase}: expected one of {', '.join(PHASES)}")
+    if phase != 'keep' and phase not in PHASES:
+        raise OrchError(f"unknown phase {phase}: expected keep or one of {', '.join(PHASES)}")
     given = {}
     for pair in pairs:
         key, sep, value = pair.partition('=')
         if not sep or not key:
             raise OrchError(f'expected key=value, got {pair}')
         given[key] = value
-    unknown = sorted(set(given) - set(PHASES[phase]) - set(OPTIONAL))
-    if unknown:
-        raise OrchError(f"phase {phase} does not take {', '.join(unknown)}")
-    missing = [key for key in PHASES[phase] if not given.get(key)]
-    if missing:
-        raise OrchError(f"phase {phase} needs {', '.join(missing)}")
-    if phase == 'waiting-owner' and given['reason'] not in OWNER_REASONS:
-        raise OrchError(f"reason must be one of {', '.join(OWNER_REASONS)}")
-    previous = read_state(task_dir) or {}
-    state = {'phase': phase, 'since': int(time.time() if now is None else now)}
-    for key in OPTIONAL:
-        value = given[key] if key in given else previous.get(key, '')
-        if value:
-            state[key] = value
-    for key in PHASES[phase]:
-        state[key] = given[key]
-    atomic_write(Path(task_dir) / 'state.json', json.dumps(state, ensure_ascii=False, indent=2) + '\n')
+    with state_lock(task_dir):
+        previous = read_state(task_dir) or {}
+        since = int(time.time() if now is None else now)
+        if phase == 'keep':
+            if previous.get('phase') not in PHASES:
+                raise OrchError('keep needs a current phase: the task has no state yet')
+            unknown = sorted(set(given) - set(OPTIONAL))
+            if unknown:
+                raise OrchError(f"keep changes only {', '.join(OPTIONAL)}, not {', '.join(unknown)}")
+            phase, since = previous['phase'], previous.get('since', since)
+            given = {**{key: previous.get(key, '') for key in PHASES[phase]}, **given}
+        unknown = sorted(set(given) - set(PHASES[phase]) - set(OPTIONAL))
+        if unknown:
+            raise OrchError(f"phase {phase} does not take {', '.join(unknown)}")
+        missing = [key for key in PHASES[phase] if not given.get(key)]
+        if missing:
+            raise OrchError(f"phase {phase} needs {', '.join(missing)}")
+        if phase == 'waiting-owner' and given['reason'] not in OWNER_REASONS:
+            raise OrchError(f"reason must be one of {', '.join(OWNER_REASONS)}")
+        state = {'phase': phase, 'since': since}
+        for key in OPTIONAL:
+            value = given[key] if key in given else previous.get(key, '')
+            if value:
+                state[key] = value
+        for key in PHASES[phase]:
+            state[key] = given[key]
+        atomic_write(Path(task_dir) / 'state.json', json.dumps(state, ensure_ascii=False, indent=2) + '\n')
     return state
 
 

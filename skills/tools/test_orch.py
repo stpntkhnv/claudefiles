@@ -122,6 +122,13 @@ class StateCommandTests(Sandbox):
         self.assertEqual(json.loads((task / 'state.json').read_text())['pr'], '17')
         self.assertEqual(self.orch('state', task, 'pr-pending'), 2)
         self.assertIn('needs pr', self.last_err)
+        self.assertEqual(self.output('state', task, 'keep', 'tracker_pending=In Review').strip(), 'pr-pending')
+        state = json.loads((task / 'state.json').read_text())
+        self.assertEqual((state['pr'], state['tracker_pending']), ('17', 'In Review'))
+
+    def test_keep_without_state_fails(self):
+        self.assertEqual(self.orch('state', self.make_task(), 'keep', 'tracker_pending='), 2)
+        self.assertTrue(self.last_err.startswith('orch: '))
 
 
 class ResumeTests(Sandbox):
