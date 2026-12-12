@@ -235,7 +235,8 @@ python3 ~/.local/share/claudefiles/lib/py/config_io.py set \
 `lib/py/orch.py` из `~/.local/share/claudefiles-runtime/`. Выключен: всё это снимается; чужая обёртка и чужие папки
 скиллов без маркера не трогаются.
 
-- Запуск: в основном чекауте проекта `claude-super -n orch-<repo> --permission-mode auto`, дальше скилл
+- Запуск: в основном чекауте проекта
+  `claude-super -n orch-<repo> --permission-mode auto --add-dir ~/main/orchestrator/<repo>`, дальше скилл
   `orchestrator`.
 - Состояние: `~/main/orchestrator/<repo>/` (рецепт `project.md`, папки задач) и аренды замка в
   `~/.local/state/orch/`. setup.sh их не создаёт и не удаляет.
